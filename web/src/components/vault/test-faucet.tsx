@@ -22,14 +22,14 @@ export function TestFaucet({ vault }: { vault: VaultOverview }) {
   const amount = FAUCET_WHOLE_UNITS * 10n ** BigInt(asset.decimals);
 
   return (
-    <div className="mt-5 space-y-2 border-t border-slate-100 pt-4">
+    <div className="border-line mt-4 space-y-2 border-t pt-4">
       <Button
         variant="secondary"
         className="w-full"
         disabled={!ready || tx.busy}
         onClick={() => tx.send([client.testMintCall(asset.address, address, amount)])}
       >
-        Get {FAUCET_WHOLE_UNITS.toLocaleString("en-US")} test {asset.symbol}
+        Mint {FAUCET_WHOLE_UNITS.toLocaleString("en-US")} test {asset.symbol}
       </Button>
       <TransactionStatus state={tx.state} successText={`Test ${asset.symbol} sent to your wallet.`} />
     </div>

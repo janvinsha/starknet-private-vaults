@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { LogoMark } from "@/components/logo";
 import { useApp } from "@/components/providers";
 import { ConnectButton } from "@/components/wallet/connect-button";
 import { contractUrl } from "@/lib/explorer";
+import { shortAddress } from "@/lib/format";
 
 const LINKS = [
   { href: "/", label: "Invest" },
-  { href: "/leader", label: "Leader" },
+  { href: "/leader", label: "Trade" },
 ];
 
 export function Header() {
@@ -17,36 +19,39 @@ export function Header() {
   const { config } = useApp();
 
   return (
-    <header className="border-b border-slate-200 bg-white">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="text-lg font-semibold text-slate-900">
-            Private Vaults
-          </Link>
-          <nav className="flex gap-1">
-            {LINKS.map((link) => (
+    <header className="border-line bg-surface border-b">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
+        <Link href="/" className="text-ink flex h-12 items-center gap-2 font-semibold">
+          <LogoMark className="size-5" />
+          Private Vaults
+        </Link>
+        <nav className="-mb-px flex h-12 gap-6">
+          {LINKS.map((link) => {
+            const active = pathname === link.href;
+            return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                  pathname === link.href
-                    ? "bg-slate-100 text-slate-900"
-                    : "text-slate-600 hover:text-slate-900"
+                aria-current={active ? "page" : undefined}
+                className={`flex items-center border-b-2 ${
+                  active
+                    ? "border-accent text-ink font-medium"
+                    : "text-ink-2 hover:text-ink border-transparent"
                 }`}
               >
                 {link.label}
               </Link>
-            ))}
-          </nav>
-        </div>
-        <div className="flex items-center gap-3">
+            );
+          })}
+        </nav>
+        <div className="ml-auto flex h-12 items-center gap-5">
           <a
             href={contractUrl(config.network, config.vaultAddress)}
             target="_blank"
             rel="noreferrer"
-            className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 capitalize"
+            className="text-ink-2 hover:text-ink hidden font-mono text-xs sm:inline"
           >
-            Starknet {config.network}
+            {config.network} · {shortAddress(config.vaultAddress)}
           </a>
           <ConnectButton />
         </div>

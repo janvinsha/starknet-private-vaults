@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useReadyToTransact } from "@/components/network-guard";
 import { useApp } from "@/components/providers";
 import { TransactionStatus } from "@/components/transaction-status";
-import { AmountInput, Button, Notice } from "@/components/ui";
+import { AmountInput, Button, fieldLabel, Notice } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useTransaction } from "@/hooks/use-transaction";
@@ -83,7 +83,7 @@ export function TradeForm({ vault }: { vault: VaultOverview }) {
           here.
         </Notice>
       )}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-3">
         <TokenSelect id="token-in" label="Sell" value={tokenInAddress} onChange={setTokenIn} vault={vault} />
         <TokenSelect
           id="token-out"
@@ -103,17 +103,18 @@ export function TradeForm({ vault }: { vault: VaultOverview }) {
         disabled={tx.busy}
       />
       <fieldset>
-        <legend className="mb-1 text-sm font-medium text-slate-700">Slippage tolerance</legend>
-        <div className="flex gap-2">
+        <legend className={fieldLabel}>Slippage tolerance</legend>
+        <div className="flex">
           {tolerances.map((bps) => (
             <button
               key={bps}
               type="button"
               onClick={() => setTolerance(bps)}
-              className={`rounded-lg border px-3 py-1 text-sm ${
+              aria-pressed={bps === toleranceBps}
+              className={`-ml-px h-8 border px-3 font-mono text-xs first:ml-0 first:rounded-l-[3px] last:rounded-r-[3px] ${
                 bps === toleranceBps
-                  ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                  : "border-slate-300 text-slate-700"
+                  ? "border-accent bg-accent-wash text-accent-ink relative"
+                  : "border-line-strong bg-surface text-ink-2 hover:text-ink"
               }`}
             >
               {formatBps(bps)}
@@ -121,7 +122,7 @@ export function TradeForm({ vault }: { vault: VaultOverview }) {
           ))}
         </div>
       </fieldset>
-      <p className="text-sm text-slate-600">
+      <p className="text-ink-2 text-[13px]">
         {problem ??
           (expected !== undefined && minOut !== undefined && tokenOut
             ? `Oracle price gives ${formatUnits(expected, tokenOut.decimals)} ${tokenOut.symbol}. The trade reverts below ${formatUnits(minOut, tokenOut.decimals)} ${tokenOut.symbol}.`
@@ -150,14 +151,14 @@ function TokenSelect({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-medium text-slate-700">
+      <label htmlFor={id} className={fieldLabel}>
         {label}
       </label>
       <select
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+        className="border-line-strong bg-surface text-ink focus:border-accent focus:ring-accent h-10 w-full rounded-[3px] border px-2.5 font-mono text-[13px] outline-none focus:ring-1"
       >
         {vault.holdings.map((token) => (
           <option key={token.address} value={token.address}>

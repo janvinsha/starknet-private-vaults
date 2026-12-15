@@ -62,11 +62,11 @@ export function RedeemForm({ vault }: { vault: VaultOverview }) {
         disabled={tx.busy}
       />
       {problem ? (
-        <p className="text-sm text-slate-600">{problem}</p>
+        <p className="text-ink-2 text-[13px]">{problem}</p>
       ) : payout.length > 0 && shares ? (
-        <div className="text-sm text-slate-600">
+        <div className="text-ink-2 text-[13px]">
           <p>You receive your share of each holding, after the exit fee:</p>
-          <ul className="mt-1 tabular-nums">
+          <ul className="text-ink mt-1 font-mono tabular-nums">
             {payout.map((item) => {
               const token = symbols.get(item.token);
               return (
@@ -80,7 +80,7 @@ export function RedeemForm({ vault }: { vault: VaultOverview }) {
           </ul>
         </div>
       ) : (
-        <p className="text-sm text-slate-600">Withdrawals stay open even while the vault is paused.</p>
+        <p className="text-ink-2 text-[13px]">Withdrawals stay open even while the vault is paused.</p>
       )}
       <Button className="w-full" onClick={submit} disabled={!canSubmit}>
         {address ? "Withdraw" : "Connect a wallet to withdraw"}

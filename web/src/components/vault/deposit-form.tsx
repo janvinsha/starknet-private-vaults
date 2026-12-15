@@ -80,7 +80,7 @@ export function DepositForm({ vault }: { vault: VaultOverview }) {
         onMax={address ? () => setText(toInputValue(balance, asset.decimals)) : undefined}
         disabled={tx.busy}
       />
-      <p className="text-sm text-slate-600">
+      <p className="text-ink-2 text-[13px]">
         {problem ??
           (expected !== undefined && amount
             ? `You receive about ${formatUnits(expected, vault.shareDecimals)} ${vault.symbol}, after the entry fee.`

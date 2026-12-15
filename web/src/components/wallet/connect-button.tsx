@@ -12,26 +12,33 @@ export function ConnectButton() {
 
   if (address) {
     return (
-      <div className="flex items-center gap-2">
-        <span className="rounded-lg bg-slate-100 px-3 py-2 font-mono text-sm text-slate-700">
-          {shortAddress(address)}
-        </span>
-        <Button variant="secondary" onClick={disconnect}>
+      <div className="flex items-center gap-3">
+        <span className="text-ink font-mono text-xs">{shortAddress(address)}</span>
+        <button
+          type="button"
+          onClick={disconnect}
+          className="text-ink-2 hover:text-ink text-xs underline-offset-2 hover:underline"
+        >
           Disconnect
-        </Button>
+        </button>
       </div>
     );
   }
 
   return (
     <div className="relative">
-      <Button onClick={() => setOpen((value) => !value)} disabled={connecting} aria-expanded={open}>
+      <Button
+        className="h-8 px-3"
+        onClick={() => setOpen((value) => !value)}
+        disabled={connecting}
+        aria-expanded={open}
+      >
         {connecting ? "Connecting…" : "Connect wallet"}
       </Button>
       {open && (
-        <div className="absolute right-0 z-10 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+        <div className="border-line bg-surface absolute right-0 z-30 mt-1 w-64 rounded-[3px] border py-1 shadow-[0_4px_12px_rgb(0_0_0/0.08)]">
           {wallets.length === 0 ? (
-            <p className="p-2 text-sm text-slate-600">
+            <p className="text-ink-2 px-3 py-2 text-[13px]">
               No Starknet wallet found. Install a Starknet wallet extension such as Ready (formerly Argent) or
               Braavos, then reload.
             </p>
@@ -41,7 +48,7 @@ export function ConnectButton() {
                 <li key={wallet.name}>
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 rounded-lg p-2 text-left text-sm hover:bg-slate-50"
+                    className="hover:bg-paper flex w-full items-center gap-2.5 px-3 py-2 text-left"
                     onClick={async () => {
                       setOpen(false);
                       await connect(wallet);
@@ -49,14 +56,14 @@ export function ConnectButton() {
                   >
                     {/* Wallet icons are data URIs supplied by the extension. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={wallet.icon} alt="" width={24} height={24} className="rounded" />
+                    <img src={wallet.icon} alt="" width={20} height={20} />
                     {wallet.name}
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {error && <p className="p-2 text-xs text-red-600">{error}</p>}
+          {error && <p className="px-3 py-2 text-xs text-red-700">{error}</p>}
         </div>
       )}
     </div>
