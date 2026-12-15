@@ -1,0 +1,4 @@
+src/lib/abi/
+.next/
+node_modules/
+package-lock.json
