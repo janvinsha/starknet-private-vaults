@@ -71,3 +71,9 @@ cat > deployments/sepolia.json <<JSON
 JSON
 
 echo "Done. Addresses saved to deployments/sepolia.json."
+echo
+echo "For the web app, put these in web/.env.local:"
+echo "  NEXT_PUBLIC_STARKNET_NETWORK=sepolia"
+echo "  NEXT_PUBLIC_STARKNET_RPC_URL=$RPC_URL"
+echo "  NEXT_PUBLIC_VAULT_ADDRESS=$VAULT"
+echo "  NEXT_PUBLIC_TEST_FAUCET=true"
