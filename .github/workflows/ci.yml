@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  test:
+  contracts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -22,3 +22,30 @@ jobs:
         run: scarb lint --test
       - name: Test
         run: snforge test
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Check formatting
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_STARKNET_RPC_URL: https://rpc.example.invalid
+          NEXT_PUBLIC_VAULT_ADDRESS: "0x1"
