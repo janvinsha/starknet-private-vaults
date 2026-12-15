@@ -48,6 +48,7 @@ src/
   mocks/               Test token, price oracle and swap venue
 tests/                 snforge test suite
 scripts/               Sepolia deployment script
+web/                   Next.js frontend (see web/README.md)
 ```
 
 The vault talks to the outside world through two small interfaces:
@@ -80,6 +81,18 @@ ACCOUNT=<sncast account> RPC_URL=<sepolia rpc url> OWNER=<address of that accoun
 ```
 
 Addresses are written to `deployments/sepolia.json`.
+
+## Frontend
+
+`web/` is a Next.js app for depositors and the leader: connect a Starknet wallet, see the vault's
+value, share price and holdings, deposit, withdraw, and rebalance. Point it at a deployed vault:
+
+```sh
+cd web
+cp .env.example .env.local   # set NEXT_PUBLIC_STARKNET_RPC_URL and NEXT_PUBLIC_VAULT_ADDRESS
+npm install
+npm run dev
+```
 
 ## Roadmap
 
