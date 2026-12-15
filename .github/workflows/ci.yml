@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: software-mansion/setup-scarb@v1
+        with:
+          scarb-version: "2.22.0"
+      - uses: foundry-rs/setup-snfoundry@v6
+        with:
+          starknet-foundry-version: "0.65.0"
+      - name: Check formatting
+        run: scarb fmt --check
+      - name: Lint
+        run: scarb lint --test
+      - name: Test
+        run: snforge test
