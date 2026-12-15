@@ -27,3 +27,27 @@ pub const DECIMALS_OFFSET: u8 = 3;
 
 /// `10 ** DECIMALS_OFFSET`. Virtual shares that make donation (inflation) attacks unprofitable.
 pub const VIRTUAL_SHARES: u256 = 1_000;
+
+/// Fixed-point unit for share prices.
+pub const WAD: u256 = 1_000_000_000_000_000_000;
+
+/// Shortest timelock a private vault accepts: one day.
+pub const MIN_TIMELOCK_DELAY: u64 = 86_400;
+
+/// Longest timelock a private vault accepts: thirty days.
+pub const MAX_TIMELOCK_DELAY: u64 = 2_592_000;
+
+/// A NAV can be at most this old before deposits stop: seven days.
+pub const MAX_NAV_AGE: u64 = 604_800;
+
+/// The loss stop can be set no looser than 50% below the high-water mark.
+pub const MAX_LOSS_STOP_BPS: u16 = 5_000;
+
+/// Withdrawals may be overpaid by at most 1% to absorb rounding.
+pub const MAX_PAYOUT_TOLERANCE_BPS: u16 = 100;
+
+/// The escape hatch can never take longer than fourteen days to open.
+pub const MAX_ESCAPE_DELAY: u64 = 1_209_600;
+
+/// In-kind redemption opens at most seven days after escape starts.
+pub const MAX_ESCAPE_UNSHIELD_WINDOW: u64 = 604_800;

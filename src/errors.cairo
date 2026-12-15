@@ -1,4 +1,4 @@
-//! Revert reasons raised by the vault.
+//! Revert reasons. Each fits in a short string (31 characters).
 
 pub const ZERO_ADDRESS: felt252 = 'Vault: zero address';
 pub const ZERO_AMOUNT: felt252 = 'Vault: zero amount';
@@ -16,3 +16,35 @@ pub const FEE_TOO_HIGH: felt252 = 'Vault: fee too high';
 pub const SLIPPAGE_TOO_HIGH: felt252 = 'Vault: slippage bps too high';
 pub const INSUFFICIENT_OUTPUT: felt252 = 'Vault: insufficient output';
 pub const APPROVE_FAILED: felt252 = 'Vault: approve failed';
+
+// Private vault.
+pub const NOT_GUARDIAN: felt252 = 'Vault: caller is not guardian';
+pub const STALE_NAV: felt252 = 'Vault: NAV is stale';
+pub const VAULT_CAP: felt252 = 'Vault: vault cap exceeded';
+pub const DEPOSITOR_CAP: felt252 = 'Vault: depositor cap exceeded';
+pub const ESCAPE_MODE: felt252 = 'Vault: escape mode';
+pub const NOT_ESCAPE_MODE: felt252 = 'Vault: not in escape mode';
+pub const ESCAPE_NOT_OPEN: felt252 = 'Vault: in-kind not open yet';
+pub const ESCAPE_TOO_EARLY: felt252 = 'Vault: escape delay not over';
+pub const BAD_REQUEST: felt252 = 'Vault: unknown request';
+pub const NOT_PENDING: felt252 = 'Vault: request not pending';
+pub const NOT_REQUEST_OWNER: felt252 = 'Vault: not request owner';
+pub const NAV_TOO_OLD: felt252 = 'Vault: need NAV after request';
+pub const UNDERPAID: felt252 = 'Vault: payout below owed';
+pub const OVERPAID: felt252 = 'Vault: payout above owed';
+pub const EPOCH_TOO_SOON: felt252 = 'Vault: epoch too soon';
+pub const NO_SNAPSHOT: felt252 = 'Vault: no snapshot';
+pub const WRONG_EPOCH: felt252 = 'Vault: wrong epoch';
+pub const ALREADY_PROVEN: felt252 = 'Vault: epoch already proven';
+pub const UNKNOWN_ROOT: felt252 = 'Vault: unknown pool root';
+pub const INVALID_PROOF: felt252 = 'Vault: NAV proof not verified';
+pub const LEADER_STAKE_LOCKED: felt252 = 'Vault: leader stake locked';
+pub const NOT_QUEUED: felt252 = 'Vault: change not queued';
+pub const ALREADY_QUEUED: felt252 = 'Vault: change already queued';
+pub const TIMELOCK_ACTIVE: felt252 = 'Vault: timelock not over';
+pub const BAD_TIMELOCK: felt252 = 'Vault: timelock out of range';
+pub const BAD_GUARDS: felt252 = 'Vault: guard out of range';
+pub const ACCOUNT_ALREADY_SET: felt252 = 'Vault: account already set';
+pub const NO_ACCOUNT: felt252 = 'Vault: vault account not set';
+pub const NOT_HALTED: felt252 = 'Vault: trading not halted';
+pub const NOT_CONFIGURED: felt252 = 'Vault: NAV not configured';

@@ -94,6 +94,26 @@ npm install
 npm run dev
 ```
 
+## Private vault (STRK20)
+
+`PrivateCopyVault` is the private version. The vault's holdings sit as STRK20 privacy-pool notes
+owned by a vault account that the leader and a guardian server co-sign. Trades go through our
+own `privacy_invoke` anonymizer with an oracle price floor, a token allow-list and a size cap.
+Share price comes from a Cairo NAV program whose proof is checked on chain before each
+checkpoint, so the track record (returns, high-water mark, drawdown) is provable without
+revealing positions. Guards: locked leader stake, loss stop, NAV freshness, escape hatch,
+timelocked config and deposit caps.
+
+- Spec: [docs/SPEC.md](docs/SPEC.md)
+- Threat model: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)
+- What is real and what is a stand-in: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Strategy server: [server/](server/)
+- NAV program executable: [nav_program/](nav_program/)
+
+Stand-ins until STRK20 publishes them: the pool contract and its root view, the note and
+nullifier formats in the NAV program, the proof fact registry, and note discovery in the
+server.
+
 ## Roadmap
 
 1. **Venue and oracle adapters.** AVNU or Ekubo swap adapter and a Pragma oracle adapter with

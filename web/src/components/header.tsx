@@ -12,6 +12,7 @@ import { shortAddress } from "@/lib/format";
 const LINKS = [
   { href: "/", label: "Invest" },
   { href: "/leader", label: "Trade" },
+  { href: "/private", label: "Private" },
 ];
 
 export function Header() {

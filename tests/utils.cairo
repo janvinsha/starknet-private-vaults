@@ -117,7 +117,7 @@ pub fn deploy_token(name: ByteArray, symbol: ByteArray, decimals: u8) -> Contrac
     deploy("MockERC20", calldata)
 }
 
-fn deploy(name: ByteArray, calldata: Array<felt252>) -> ContractAddress {
+pub fn deploy(name: ByteArray, calldata: Array<felt252>) -> ContractAddress {
     let contract = declare(name).unwrap_syscall().contract_class();
     let (address, _) = contract.deploy(@calldata).unwrap_syscall();
     address

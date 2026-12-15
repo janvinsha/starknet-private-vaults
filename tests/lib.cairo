@@ -1,7 +1,12 @@
+mod private_utils;
 mod test_admin;
+mod test_anonymizer;
 mod test_deposit;
 mod test_fees;
 mod test_math;
+mod test_pragma;
+mod test_private_vault;
 mod test_redeem;
 mod test_trading;
+mod test_vault_account;
 mod utils;
