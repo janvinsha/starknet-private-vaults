@@ -9,7 +9,16 @@ import { useWallet } from "@/components/wallet/wallet-provider";
 import { useTransaction } from "@/hooks/use-transaction";
 import { formatBps, formatUnits, parseUnits } from "@/lib/format";
 import { PrivateVaultClient, returnBps } from "@/lib/private-vault-client";
-import { privateBalance, privateDeposit, supportsStrk20 } from "@/lib/strk20";
+import {
+  STRK20_CONTRACTS,
+  privateBalance,
+  privateDepositActions,
+  reshieldActions,
+  runStrk20,
+  shadowAccount,
+  shadowCallActions,
+  supportsStrk20,
+} from "@/lib/strk20";
 
 const PRIVATE_VAULT = process.env.NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS ?? "";
 
@@ -21,24 +30,37 @@ export default function PrivateVaultPage() {
 }
 
 function PrivateVault({ address }: { address: string }) {
-  const { provider } = useApp();
+  const { provider, config } = useApp();
   const client = useMemo(() => new PrivateVaultClient(address, provider), [address, provider]);
+  const strk20 = STRK20_CONTRACTS[config.network];
   const data = useQuery({
     queryKey: ["vault", "private", address],
     queryFn: async () => {
-      const [asset, flags, record, checkpoints] = await Promise.all([
+      const [asset, flags, record, checkpoints, vaultAccount, navReporter] = await Promise.all([
         client.asset(),
         client.flags(),
         client.trackRecord(),
         client.recentCheckpoints(12),
+        client.vaultAccount(),
+        client.navReporter(),
       ]);
-      return { asset, flags, record, checkpoints };
+      // Whether the vault account holds a key in the pool: without one it cannot own notes.
+      const key = await provider
+        .callContract({
+          contractAddress: strk20.pool,
+          entrypoint: "get_public_key",
+          calldata: [vaultAccount],
+        })
+        .then((r) => BigInt(r[0] ?? "0x0"))
+        .catch(() => null);
+      const pool = { vaultAccount, navReporter, registered: key === null ? null : key !== 0n };
+      return { asset, flags, record, checkpoints, pool };
     },
   });
 
   if (data.isPending) return <Card title="Private vault">Loading…</Card>;
   if (data.isError) return <Notice tone="error">Could not read the private vault.</Notice>;
-  const { asset, flags, record, checkpoints } = data.data;
+  const { asset, flags, record, checkpoints, pool } = data.data;
   const latest = checkpoints.at(-1);
 
   return (
@@ -64,7 +86,8 @@ function PrivateVault({ address }: { address: string }) {
             <thead className="text-muted text-left text-xs">
               <tr>
                 <th className="px-4 py-2">Epoch</th>
-                <th className="px-4 py-2">Proven at</th>
+                <th className="px-4 py-2">Snapshot</th>
+                <th className="px-4 py-2">Proof block</th>
                 <th className="px-4 py-2 text-right">Value</th>
               </tr>
             </thead>
@@ -73,6 +96,7 @@ function PrivateVault({ address }: { address: string }) {
                 <tr key={cp.epoch.toString()} className="border-line border-t">
                   <td className="px-4 py-2 font-mono">{cp.epoch.toString()}</td>
                   <td className="px-4 py-2">{new Date(Number(cp.timestamp) * 1000).toLocaleString()}</td>
+                  <td className="px-4 py-2 font-mono">{cp.proofBlock.toString()}</td>
                   <td className="px-4 py-2 text-right">
                     <Amount value={formatUnits(cp.nav, asset.decimals)} />
                   </td>
@@ -91,8 +115,14 @@ function PrivateVault({ address }: { address: string }) {
         {!flags.navFresh && (
           <Notice tone="warning">The last proof is too old. Deposits wait for the next one.</Notice>
         )}
-        <DepositCard client={client} asset={asset} disabled={flags.escapeMode || !flags.navFresh} />
-        <WithdrawCard client={client} shareDecimals={asset.decimals + 3} />
+        <PoolCard pool={pool} poolAddress={strk20.pool} />
+        <DepositCard
+          client={client}
+          asset={asset}
+          anonymizer={strk20.shadowAnonymizer}
+          disabled={flags.escapeMode || !flags.navFresh}
+        />
+        <WithdrawCard client={client} asset={asset} anonymizer={strk20.shadowAnonymizer} />
       </div>
     </div>
   );
@@ -107,22 +137,77 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+const short = (value: string) => `${value.slice(0, 8)}…${value.slice(-4)}`;
+
+function PoolCard({
+  pool,
+  poolAddress,
+}: {
+  pool: { vaultAccount: string; navReporter: string; registered: boolean | null };
+  poolAddress: string;
+}) {
+  return (
+    <Card title="STRK20 pool">
+      <dl className="grid gap-2 text-xs">
+        <Row label="Pool">{short(poolAddress)}</Row>
+        <Row label="Vault account">{short(pool.vaultAccount)}</Row>
+        <Row label="NAV reporter">{short(pool.navReporter)}</Row>
+        <Row label="Account key in pool">
+          {pool.registered === null
+            ? "Could not read"
+            : pool.registered
+              ? "Registered"
+              : "Not registered yet"}
+        </Row>
+      </dl>
+      <p className="text-muted mt-3 text-xs">
+        Trades settle into the vault account&apos;s private notes. Each proof checks those notes against the
+        pool at the snapshot&apos;s block.
+      </p>
+    </Card>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-muted">{label}</dt>
+      <dd className="font-mono">{children}</dd>
+    </div>
+  );
+}
+
+/** The connected wallet's shadow account for this app, or null without STRK20 support. */
+function useShadow(anonymizer: string | null) {
+  const { provider } = useApp();
+  const { account, address } = useWallet();
+  const canPrivate = supportsStrk20(account) && anonymizer !== null;
+  const shadow = useQuery({
+    queryKey: ["strk20", "shadow", anonymizer, address],
+    enabled: canPrivate,
+    queryFn: () => shadowAccount(account as never, provider, anonymizer!),
+  });
+  return { canPrivate, shadow: shadow.data?.address ?? null, account, address };
+}
+
 function DepositCard({
   client,
   asset,
+  anonymizer,
   disabled,
 }: {
   client: PrivateVaultClient;
   asset: { address: string; decimals: number };
+  anonymizer: string | null;
   disabled: boolean;
 }) {
-  const { account, address } = useWallet();
   const { send, busy, state } = useTransaction();
+  const { canPrivate, shadow, account, address } = useShadow(anonymizer);
   const [text, setText] = useState("");
   const [usePrivate, setUsePrivate] = useState(true);
+  const [working, setWorking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const amount = parseUnits(text, asset.decimals);
-  const canPrivate = supportsStrk20(account);
   const balance = useQuery({
     queryKey: ["strk20", "balance", asset.address, address],
     enabled: canPrivate,
@@ -132,22 +217,26 @@ function DepositCard({
   async function submit() {
     if (!amount || !address) return;
     setMessage(null);
-    if (usePrivate) {
-      if (!supportsStrk20(account)) {
-        setMessage("This wallet does not support private STRK20 transfers yet.");
-        return;
-      }
-      try {
-        const result = await privateDeposit(account, asset.address, amount, (receiver) =>
-          client.depositCalls(asset.address, amount, receiver, 0n),
-        );
-        setMessage(`Deposited from your private account ${result.shadow.slice(0, 10)}…`);
-      } catch (cause) {
-        setMessage(cause instanceof Error ? cause.message : "Private deposit failed.");
-      }
+    if (!usePrivate) {
+      await send(client.depositCalls(asset.address, amount, address, 0n));
       return;
     }
-    await send(client.depositCalls(asset.address, amount, address, 0n));
+    if (!supportsStrk20(account) || !shadow) {
+      setMessage("This wallet does not support private STRK20 transactions yet.");
+      return;
+    }
+    setWorking(true);
+    try {
+      const actions = privateDepositActions(asset.address, amount, shadow, (receiver) =>
+        client.depositCalls(asset.address, amount, receiver, 0n),
+      );
+      const hash = await runStrk20(account, actions);
+      setMessage(`Sent privately from your shadow account ${short(shadow)}. Transaction ${short(hash)}.`);
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Private deposit failed.");
+    } finally {
+      setWorking(false);
+    }
   }
 
   return (
@@ -171,13 +260,20 @@ function DepositCard({
           Private balance: {formatUnits(balance.data, asset.decimals)}
         </p>
       )}
+      {usePrivate && canPrivate && shadow && (
+        <p className="text-muted mt-1 text-xs">Shares go to your shadow account {short(shadow)}.</p>
+      )}
       {usePrivate && !canPrivate && account && (
         <p className="text-muted mt-1 text-xs">
-          Your wallet has no STRK20 support yet. Untick to deposit publicly.
+          Private deposits need a wallet with STRK20 support on this network. Untick to deposit publicly.
         </p>
       )}
-      <Button className="mt-4 w-full" disabled={disabled || busy || !amount || !account} onClick={submit}>
-        Deposit
+      <Button
+        className="mt-4 w-full"
+        disabled={disabled || busy || working || !amount || !account}
+        onClick={submit}
+      >
+        {working ? "Proving…" : "Deposit"}
       </Button>
       {message && <p className="mt-2 text-xs">{message}</p>}
       {state.status === "error" && <p className="mt-2 text-xs">{state.message}</p>}
@@ -185,11 +281,42 @@ function DepositCard({
   );
 }
 
-function WithdrawCard({ client, shareDecimals }: { client: PrivateVaultClient; shareDecimals: number }) {
-  const { address } = useWallet();
+function WithdrawCard({
+  client,
+  asset,
+  anonymizer,
+}: {
+  client: PrivateVaultClient;
+  asset: { address: string; decimals: number };
+  anonymizer: string | null;
+}) {
+  const shareDecimals = asset.decimals + 3;
   const { send, busy } = useTransaction();
+  const { canPrivate, shadow, account, address } = useShadow(anonymizer);
   const [text, setText] = useState("");
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const shares = parseUnits(text, shareDecimals);
+  const holdings = useQuery({
+    queryKey: ["vault", "private", "shadow-shares", client.address, shadow],
+    enabled: !!shadow,
+    queryFn: () => client.shareBalance(shadow!),
+  });
+  const privateShares = holdings.data ?? 0n;
+
+  async function privately(build: () => ReturnType<typeof shadowCallActions>, done: string) {
+    if (!supportsStrk20(account)) return;
+    setMessage(null);
+    setWorking(true);
+    try {
+      const hash = await runStrk20(account, build());
+      setMessage(`${done} Transaction ${short(hash)}.`);
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "The private transaction failed.");
+    } finally {
+      setWorking(false);
+    }
+  }
 
   return (
     <Card title="Request a withdrawal">
@@ -197,6 +324,11 @@ function WithdrawCard({ client, shareDecimals }: { client: PrivateVaultClient; s
         Requests are paid at the next proven value. If one is not paid within the escape delay, anyone can
         open the escape hatch.
       </p>
+      {canPrivate && shadow && (
+        <p className="text-muted mb-3 text-xs">
+          Your shadow account holds {formatUnits(privateShares, shareDecimals)} shares.
+        </p>
+      )}
       <label className={fieldLabel} htmlFor="withdraw-shares">
         Shares
       </label>
@@ -207,14 +339,46 @@ function WithdrawCard({ client, shareDecimals }: { client: PrivateVaultClient; s
         onChange={(e) => setText(e.target.value)}
         inputMode="decimal"
       />
-      <Button
-        variant="secondary"
-        className="mt-4 w-full"
-        disabled={busy || !shares || !address}
-        onClick={() => shares && address && send([client.requestWithdrawalCall(shares, address)])}
-      >
-        Request withdrawal
-      </Button>
+      {canPrivate && shadow && privateShares > 0n ? (
+        <div className="mt-4 grid gap-2">
+          <Button
+            variant="secondary"
+            disabled={working || !shares || shares > privateShares}
+            onClick={() =>
+              shares &&
+              privately(
+                () => shadowCallActions([client.requestWithdrawalCall(shares, shadow)]),
+                "Withdrawal requested from your shadow account.",
+              )
+            }
+          >
+            Request privately
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={working || !address}
+            onClick={() =>
+              address &&
+              privately(
+                () => reshieldActions(asset.address, address, client.address),
+                "Paid USDC moved back into your private balance.",
+              )
+            }
+          >
+            Move paid USDC back to private
+          </Button>
+        </div>
+      ) : (
+        <Button
+          variant="secondary"
+          className="mt-4 w-full"
+          disabled={busy || !shares || !address}
+          onClick={() => shares && address && send([client.requestWithdrawalCall(shares, address)])}
+        >
+          Request withdrawal
+        </Button>
+      )}
+      {message && <p className="mt-2 text-xs">{message}</p>}
     </Card>
   );
 }

@@ -1,5 +1,5 @@
 pub mod anonymizer;
-pub mod nav_verifier;
+pub mod nav_reporter;
 pub mod pragma;
 pub mod price_oracle;
 pub mod private_vault;

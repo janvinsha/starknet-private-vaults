@@ -23,21 +23,6 @@ jobs:
       - name: Test
         run: snforge test
 
-  nav-program:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: nav_program
-    steps:
-      - uses: actions/checkout@v7
-      - uses: software-mansion/setup-scarb@v1
-        with:
-          scarb-version: "2.22.0"
-      - name: Check formatting
-        run: scarb fmt --check
-      - name: Run on the sample input and compare
-        run: python3 scripts/check_sample.py
-
   server:
     runs-on: ubuntu-latest
     defaults:

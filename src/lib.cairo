@@ -4,7 +4,8 @@
 //! small allow-list of tokens, and every share holder owns a pro-rata slice of the result.
 //!
 //! `vault` is the original public vault. `private_vault`, `vault_account` and `anonymizer`
-//! are the private version, whose holdings live as STRK20 privacy-pool notes.
+//! are the private version, whose holdings live as notes in the live STRK20 privacy pool, and
+//! `nav_reporter` proves what those notes are worth.
 
 pub mod anonymizer;
 pub mod constants;
@@ -13,7 +14,7 @@ pub mod interfaces;
 pub mod math;
 pub mod mocks;
 pub mod nav_hash;
-pub mod nav_program;
+pub mod nav_reporter;
 pub mod oracles;
 pub mod private_vault;
 pub mod strk20;

@@ -9,7 +9,8 @@ export type Checkpoint = {
   totalSupply: bigint;
   sharePriceWad: bigint;
   holdingsCommitment: string;
-  poolRoot: string;
+  /** The block the NAV proof ran against: the snapshot's block. */
+  proofBlock: bigint;
 };
 
 export type TrackRecord = {
@@ -74,7 +75,7 @@ export function readCheckpoint(r: FeltReader): Checkpoint {
     totalSupply: r.u256(),
     sharePriceWad: r.u256(),
     holdingsCommitment: r.hex(),
-    poolRoot: r.hex(),
+    proofBlock: r.felt(),
   };
 }
 
@@ -153,6 +154,20 @@ export class PrivateVaultClient {
     const r = await this.call("checkpoints", [num.toHex(from), num.toHex(count)]);
     const length = Number(r.felt());
     return Array.from({ length }, () => readCheckpoint(r));
+  }
+
+  /** The vault account, the contract that holds the vault's notes in the pool. */
+  async vaultAccount(): Promise<string> {
+    return (await this.call("vault_account")).hex();
+  }
+
+  /** The contract whose proven run is the NAV proof. */
+  async navReporter(): Promise<string> {
+    return (await this.call("nav_reporter")).hex();
+  }
+
+  async shareBalance(holder: string): Promise<bigint> {
+    return (await this.call("balance_of", [holder])).u256();
   }
 
   async withdrawal(id: bigint): Promise<WithdrawalRequest> {

@@ -1,0 +1,20 @@
+{
+  "publicKey": "0x4051d164be7948f2b3f7fafb605d5bb9e94c17ac4eab47f3a74fd7c143d1f18",
+  "channelKey": "0x65083a3dbb773322b87b3239690294e6b9ce6d4084db4be89ce0e17ce6e5544",
+  "channelMarker": "0x23fbd4eab561a0dd21beaa9441f592bede9cbd079b21fe22d26c9cf36dec1fb",
+  "noteId": "0x13a677f95769e49dc0d09cae438d5c34022fe40cabbed245c1f3455696b871b",
+  "nullifier": "0x68595e31f2413a893c37cc578dcce03c8bac3400888b7247ecb87530ca4b1ae",
+  "encrypted": "0xc2e4381b71ebeb7bc37e5173585aea5f",
+  "tokensHash": "0x6d4b07f641c8db7e80341bd47a4acc34adb0c0fd60bc6e8be65b82476e542ed",
+  "snapshotHash": "0x6291b34bad554d38e77b6ec25ce87fe6d34fffd421dc11cca94b18ba381d529",
+  "output": [
+    "0xa017",
+    "0x2",
+    "0x6291b34bad554d38e77b6ec25ce87fe6d34fffd421dc11cca94b18ba381d529",
+    "0x8c122780",
+    "0x0",
+    "0x61486ad824355eb32da28c2597f52a6ef67bcb53d789e75fd01906318b5fee0",
+    "0x1fef28bf829c5488392ba0817d66b3b9844e4f8d33f9ca9487bcd6c703567be"
+  ],
+  "message": "0x6b8d02ef625e8b310789a3eebd9070aeb3cbeda41337235e71f006728a44cb0"
+}

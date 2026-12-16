@@ -7,7 +7,14 @@ import {
   readWithdrawal,
   returnBps,
 } from "./private-vault-client";
-import { shieldFromShadow, supportsStrk20, unshieldToShadow } from "./strk20";
+import {
+  APP_ID,
+  STRK20_CONTRACTS,
+  parseShadowAccounts,
+  privateDepositActions,
+  reshieldActions,
+  supportsStrk20,
+} from "./strk20";
 
 const U128 = 1n << 128n;
 
@@ -19,7 +26,7 @@ describe("decoders", () => {
     expect(cp.nav).toBe(5n);
     expect(cp.totalSupply).toBe(7n);
     expect(cp.sharePriceWad).toBe(U128 + 1n);
-    expect(cp.poolRoot.endsWith("bb")).toBe(true);
+    expect(cp.proofBlock).toBe(0xbbn);
   });
 
   it("reads a track record", () => {
@@ -64,15 +71,44 @@ describe("STRK20", () => {
   it("detects wallet support", () => {
     expect(supportsStrk20({})).toBe(false);
     expect(
-      supportsStrk20({ strk20Balances() {}, strk20ShadowAccountCommitment() {}, strk20PrepareInvoke() {} }),
+      supportsStrk20({
+        strk20Balances() {},
+        strk20ShadowAccountCommitment() {},
+        strk20InvokeTransaction() {},
+      }),
     ).toBe(true);
   });
 
-  it("builds actions and rejects zero", () => {
-    expect(unshieldToShadow("0x1", 5n, "0x9")).toEqual([
-      { type: "withdraw", token: "0x1", amount: 5n, recipient: "0x9" },
-    ]);
-    expect(shieldFromShadow("0x1", 2n)[0]!.type).toBe("deposit");
-    expect(() => unshieldToShadow("0x1", 0n, "0x9")).toThrow();
+  it("deposits through the shadow account in one transaction", () => {
+    const actions = privateDepositActions("0x1", 5n, "0x9", (receiver) =>
+      new PrivateVaultClient("0xabc", {} as never).depositCalls("0x1", 5n, receiver, 0n),
+    );
+    expect(actions[0]).toEqual({ type: "withdraw", token: "0x1", amount: "0x5", recipient: "0x9" });
+    const invoke = actions[1]!;
+    expect(invoke.type).toBe("shadow_account_invoke");
+    if (invoke.type !== "shadow_account_invoke") return;
+    expect(invoke.dapp_name).toBe(APP_ID);
+    expect(invoke.calls.map((c) => c.entrypoint)).toEqual(["approve", "deposit"]);
+    expect(invoke.calls[1]!.calldata).toEqual(["0x5", "0x0", "0x9", "0x0", "0x0"]);
+    expect(() => privateDepositActions("0x1", 0n, "0x9", () => [])).toThrow();
+  });
+
+  it("re-shields into an open note", () => {
+    const actions = reshieldActions("0x1", "0x2", "0xabc");
+    expect(actions[0]).toEqual({ type: "transfer", token: "0x1", amount: "OPEN", recipient: "0x2" });
+    expect(actions[1]!.type).toBe("shadow_account_invoke");
+  });
+
+  it("reads the shadow account address", () => {
+    const info = parseShadowAccounts(["0x1", "0x0", "0x1234", "0x0"]);
+    expect(BigInt(info.address)).toBe(0x1234n);
+    expect(info.deployed).toBe(false);
+    expect(() => parseShadowAccounts(["0x0"])).toThrow();
+  });
+
+  it("knows the Sepolia pool", () => {
+    expect(BigInt(STRK20_CONTRACTS.sepolia.pool)).toBe(
+      0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91n,
+    );
   });
 });

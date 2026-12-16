@@ -1,8 +1,12 @@
-//! Helpers for the private vault tests: a deployed vault with stand-in pool, verifier and
-//! oracle, and a way to run the real NAV program and register its fact.
+//! Helpers for the private vault tests: a deployed vault with a stand-in pool and oracle, the
+//! real NAV reporter, and a way to submit its report with the proof facts the sequencer would set.
 
+use core::dict::{Felt252Dict, Felt252DictTrait};
 use openzeppelin_interfaces::erc20::{
     IERC20Dispatcher, IERC20DispatcherTrait, IERC20MetadataDispatcherTrait,
+};
+use private_vaults::interfaces::nav_reporter::{
+    INavReporterDispatcher, INavReporterDispatcherTrait, NavReportInput, NoteOpening,
 };
 use private_vaults::interfaces::price_oracle::{IPriceOracleDispatcher, IPriceOracleDispatcherTrait};
 use private_vaults::interfaces::private_vault::{
@@ -11,31 +15,31 @@ use private_vaults::interfaces::private_vault::{
     IPrivateVaultOperationsDispatcher, IPrivateVaultOperationsDispatcherTrait,
 };
 use private_vaults::mocks::erc20::{IMockERC20Dispatcher, IMockERC20DispatcherTrait};
-use private_vaults::mocks::nav_verifier::{
-    IMockNavFactRegistryDispatcher, IMockNavFactRegistryDispatcherTrait,
-};
 use private_vaults::mocks::price_oracle::{
     IMockPriceOracleDispatcher, IMockPriceOracleDispatcherTrait,
 };
 use private_vaults::mocks::privacy_pool::{
     IMockPrivacyPoolDispatcher, IMockPrivacyPoolDispatcherTrait,
 };
-use private_vaults::nav_hash::{TokenSnapshot, fact};
-use private_vaults::nav_program::{
-    AbsenceProof, NavInput, NoteInput, TREE_DEPTH, hash_pair, note_commitment, nullifier_key_hash,
-    nullifier_leaf, run, run_to_felts,
-};
+use private_vaults::nav_hash::{TokenSnapshot, nullifier_key_hash};
+use private_vaults::strk20::hashes;
+use private_vaults::strk20::objects::{Note, OPEN_NOTE_SALT};
+use private_vaults::strk20::proof_facts::{ProofFacts, VIRTUAL_SNOS, VIRTUAL_SNOS0, message_hash};
 use private_vaults::types::{Checkpoint, ConfigChange, FeeConfig, Guards, NavReport};
 use snforge_std::{
-    start_cheat_block_timestamp_global, start_cheat_caller_address, stop_cheat_caller_address,
+    CheatSpan, cheat_proof_facts, start_cheat_block_timestamp_global, start_cheat_caller_address,
+    stop_cheat_caller_address,
 };
 use starknet::{ContractAddress, get_block_timestamp};
 use crate::utils::{
     STRK_PRICE, USDC_PRICE, WETH_PRICE, deploy, deploy_token, leader, owner, treasury,
 };
 
-pub const PROGRAM_HASH: felt252 = 'NAV_PROGRAM_HASH';
-pub const NULLIFIER_KEY: felt252 = 'VAULT_NULLIFIER_KEY';
+/// The vault account's pool private key: it makes the account's nullifiers.
+pub const OWNER_KEY: felt252 = 0x5eed_0f_7e57_ac_c0;
+/// Whoever sent the vault account its notes, and their key.
+pub const SENDER_KEY: felt252 = 0x5e_4de4;
+pub const ENC_SALT: u128 = 77;
 pub const HOLDINGS_SALT: felt252 = 'HOLDINGS_SALT';
 pub const DAY: u64 = 86_400;
 pub const START: u64 = 1_000_000;
@@ -46,6 +50,10 @@ pub fn guardian() -> ContractAddress {
 
 pub fn account() -> ContractAddress {
     'VAULT_ACCOUNT'.try_into().unwrap()
+}
+
+pub fn sender() -> ContractAddress {
+    'NOTE_SENDER'.try_into().unwrap()
 }
 
 pub fn default_guards() -> Guards {
@@ -74,7 +82,7 @@ pub struct PEnv {
     pub strk: ContractAddress,
     pub oracle: ContractAddress,
     pub pool: ContractAddress,
-    pub registry: ContractAddress,
+    pub reporter: ContractAddress,
 }
 
 pub fn psetup() -> PEnv {
@@ -93,7 +101,7 @@ pub fn psetup_with(fee_config: FeeConfig, guards: Guards) -> PEnv {
     prices.set_price(weth, WETH_PRICE);
     prices.set_price(strk, STRK_PRICE);
     let pool = deploy("MockPrivacyPool", array![]);
-    let registry = deploy("MockNavFactRegistry", array![]);
+    let reporter = deploy("NavReporter", array![pool.into()]);
 
     let mut calldata = array![];
     let name: ByteArray = "Private Copy Vault USDC";
@@ -106,19 +114,21 @@ pub fn psetup_with(fee_config: FeeConfig, guards: Guards) -> PEnv {
     guardian().serialize(ref calldata);
     treasury().serialize(ref calldata);
     oracle.serialize(ref calldata);
-    pool.serialize(ref calldata);
-    registry.serialize(ref calldata);
-    PROGRAM_HASH.serialize(ref calldata);
-    nullifier_key_hash(NULLIFIER_KEY).serialize(ref calldata);
+    reporter.serialize(ref calldata);
+    nullifier_key_hash(OWNER_KEY).serialize(ref calldata);
     fee_config.serialize(ref calldata);
     guards.serialize(ref calldata);
     DAY.serialize(ref calldata);
     let vault = deploy("PrivateCopyVault", calldata);
 
-    let env = PEnv { vault, usdc, weth, strk, oracle, pool, registry };
+    let env = PEnv { vault, usdc, weth, strk, oracle, pool, reporter };
     start_cheat_caller_address(vault, owner());
     env.admin().initialize_vault_account(account());
     stop_cheat_caller_address(vault);
+    // The vault account registers its key with the pool, and a sender opens a channel to it.
+    let mock_pool = IMockPrivacyPoolDispatcher { contract_address: pool };
+    mock_pool.register(account(), OWNER_KEY);
+    mock_pool.open_channel(env.channel_marker());
     env.timelocked(ConfigChange::AddToken(weth));
     env
 }
@@ -128,60 +138,65 @@ pub fn psetup_with(fee_config: FeeConfig, guards: Guards) -> PEnv {
 pub struct TestNote {
     pub token: ContractAddress,
     pub amount: u128,
-    pub salt: felt252,
+    pub encrypted: bool,
 }
 
-/// `TREE_DEPTH` levels of empty-subtree hashes, starting from an empty leaf of 0.
-pub fn zero_hashes() -> Array<felt252> {
-    let mut zeros = array![0];
-    let mut node = 0;
-    for _ in 0..TREE_DEPTH {
-        node = hash_pair(node, node);
-        zeros.append(node);
+pub fn open_note(token: ContractAddress, amount: u128) -> TestNote {
+    TestNote { token, amount, encrypted: false }
+}
+
+pub fn enc_note(token: ContractAddress, amount: u128) -> TestNote {
+    TestNote { token, amount, encrypted: true }
+}
+
+/// Sorts openings by note id, as the reporter requires.
+pub fn sort_openings(
+    openings: Span<NoteOpening>, tokens: Span<TokenSnapshot>,
+) -> Span<NoteOpening> {
+    let mut items: Array<(u256, NoteOpening)> = array![];
+    for opening in openings {
+        let token = *tokens.at(*opening.token_index).token;
+        let id: u256 = hashes::note_id(*opening.channel_key, token, *opening.index).into();
+        items.append((id, *opening));
     }
-    zeros
-}
-
-/// Root of a tree with `leaves` at indices 0.. and the Merkle path of leaf `index`.
-pub fn tree_path(leaves: Span<felt252>, index: u32) -> (felt252, Span<felt252>) {
-    let zeros = zero_hashes();
-    let mut level: Array<felt252> = leaves.into();
-    let mut position = index;
-    let mut path = array![];
-    for depth in 0..TREE_DEPTH {
-        let sibling_index = position ^ 1;
-        let sibling = if sibling_index < level.len() {
-            *level.at(sibling_index)
-        } else {
-            *zeros.at(depth)
-        };
-        path.append(sibling);
-        let mut next = array![];
-        let mut i = 0;
-        while i < level.len() {
-            let left = *level.at(i);
-            let right = if i + 1 < level.len() {
-                *level.at(i + 1)
-            } else {
-                *zeros.at(depth)
-            };
-            next.append(hash_pair(left, right));
-            i += 2;
+    let mut sorted: Array<NoteOpening> = array![];
+    let mut used: Felt252Dict<bool> = Default::default();
+    for _ in 0..items.len() {
+        let mut best: u32 = 0;
+        let mut best_id: u256 = 0;
+        let mut found = false;
+        let mut i: u32 = 0;
+        while i < items.len() {
+            let (id, _) = *items.at(i);
+            if !used.get(i.into()) && (!found || id < best_id) {
+                best = i;
+                best_id = id;
+                found = true;
+            }
+            i += 1;
         }
-        if next.is_empty() {
-            next.append(*zeros.at(depth + 1));
-        }
-        level = next;
-        position /= 2;
+        used.insert(best.into(), true);
+        let (_, opening) = *items.at(best);
+        sorted.append(opening);
     }
-    (*level.at(0), path.span())
+    sorted.span()
 }
 
-/// An indexed nullifier tree holding only the `(0, 0)` start leaf: every nullifier is absent.
-pub fn empty_nullifier_tree() -> (felt252, AbsenceProof) {
-    let leaf = nullifier_leaf(0, 0);
-    let (root, path) = tree_path(array![leaf].span(), 0);
-    (root, AbsenceProof { value: 0, next_value: 0, leaf_index: 0, path })
+/// Proof facts from the virtual OS for a run against `block` that sent `messages`.
+pub fn proof_facts(block: u64, messages: Span<felt252>) -> Span<felt252> {
+    let facts = ProofFacts {
+        proof_version: 1,
+        program_variant: VIRTUAL_SNOS,
+        virtual_program_hash: 'VIRTUAL_OS_HASH',
+        starknet_os_output_version: VIRTUAL_SNOS0,
+        base_block_number: block,
+        base_block_hash: 'BLOCK_HASH',
+        starknet_os_config_hash: 'OS_CONFIG',
+        message_to_l1_hashes: messages,
+    };
+    let mut out = array![];
+    facts.serialize(ref out);
+    out.span()
 }
 
 #[generate_trait]
@@ -297,74 +312,90 @@ pub impl PEnvImpl of PEnvTrait {
         tokens.span()
     }
 
-    /// Builds the NAV program's input for the latest snapshot with `notes` in the pool.
-    fn nav_input(self: @PEnv, notes: Span<TestNote>, tokens: Span<TokenSnapshot>) -> NavInput {
-        let snapshot = self.nav().latest_snapshot();
-        let mut commitments = array![];
+    fn mock_pool(self: @PEnv) -> IMockPrivacyPoolDispatcher {
+        IMockPrivacyPoolDispatcher { contract_address: *self.pool }
+    }
+
+    fn reporter(self: @PEnv) -> INavReporterDispatcher {
+        INavReporterDispatcher { contract_address: *self.reporter }
+    }
+
+    /// The channel from `sender()` to the vault account.
+    fn channel_key(self: @PEnv) -> felt252 {
+        hashes::channel_key(sender(), SENDER_KEY, account(), hashes::derive_public_key(OWNER_KEY))
+    }
+
+    fn channel_marker(self: @PEnv) -> felt252 {
+        hashes::channel_marker(
+            self.channel_key(), sender(), account(), hashes::derive_public_key(OWNER_KEY),
+        )
+    }
+
+    /// Writes `notes` into the pool as notes to the vault account, and returns their openings.
+    fn write_notes(
+        self: @PEnv, notes: Span<TestNote>, tokens: Span<TokenSnapshot>,
+    ) -> Span<NoteOpening> {
+        let ck = self.channel_key();
+        let mut next_index: Felt252Dict<u32> = Default::default();
+        let mut openings = array![];
         for note in notes {
-            commitments.append(note_commitment(account(), *note.token, *note.amount, *note.salt));
-        }
-        let (note_root, _) = if commitments.is_empty() {
-            (*zero_hashes().at(TREE_DEPTH), array![].span())
-        } else {
-            tree_path(commitments.span(), 0)
-        };
-        let (nullifier_root, _) = empty_nullifier_tree();
-        let mut note_inputs = array![];
-        let mut proofs = array![];
-        let mut i: u32 = 0;
-        while i < notes.len() {
-            let note = notes.at(i);
-            let (_, path) = tree_path(commitments.span(), i);
-            let mut token_index = 0;
-            let mut t = 0;
+            let token = *note.token;
+            let mut token_index: u32 = 0;
+            let mut t: u32 = 0;
             while t < tokens.len() {
-                if *tokens.at(t).token == *note.token {
+                if *tokens.at(t).token == token {
                     token_index = t;
                 }
                 t += 1;
             }
-            note_inputs
-                .append(
-                    NoteInput {
-                        token_index,
-                        amount: *note.amount,
-                        salt: *note.salt,
-                        leaf_index: i.into(),
-                        path,
-                    },
+            let index = next_index.get(token.into());
+            next_index.insert(token.into(), index + 1);
+            let packed_value = if *note.encrypted {
+                hashes::pack(
+                    ENC_SALT, hashes::encrypt_amount(*note.amount, ENC_SALT, ck, token, index),
+                )
+            } else {
+                hashes::pack(OPEN_NOTE_SALT, *note.amount)
+            };
+            let stored_token = if *note.encrypted {
+                0.try_into().unwrap()
+            } else {
+                token
+            };
+            self
+                .mock_pool()
+                .write_note(
+                    hashes::note_id(ck, token, index), Note { packed_value, token: stored_token },
                 );
-            let (_, proof) = empty_nullifier_tree();
-            proofs.append(proof);
-            i += 1;
+            openings.append(NoteOpening { sender: sender(), channel_key: ck, token_index, index });
         }
-        NavInput {
-            epoch: snapshot.epoch,
-            total_supply: snapshot.total_supply,
+        sort_openings(openings.span(), tokens)
+    }
+
+    /// The reporter's private input for the latest snapshot with `notes` in the pool.
+    fn nav_input(
+        self: @PEnv, notes: Span<TestNote>, tokens: Span<TokenSnapshot>,
+    ) -> NavReportInput {
+        let openings = self.write_notes(notes, tokens);
+        NavReportInput {
+            vault: *self.vault,
+            owner_private_key: OWNER_KEY,
             tokens,
-            owner: account(),
-            nullifier_key: NULLIFIER_KEY,
-            note_root,
-            nullifier_root,
-            notes: note_inputs.span(),
-            absence_proofs: proofs.span(),
+            notes: openings,
             holdings_salt: HOLDINGS_SALT,
         }
     }
 
-    /// Runs the program, registers its fact and root, and returns the report to submit.
-    fn prove(self: @PEnv, input: NavInput) -> NavReport {
-        let output = run(input.clone_shallow());
-        let felts = run_to_felts(input);
-        IMockNavFactRegistryDispatcher { contract_address: *self.registry }
-            .register_fact(fact(PROGRAM_HASH, felts.span()));
-        IMockPrivacyPoolDispatcher { contract_address: *self.pool }.add_root(output.pool_root);
-        NavReport {
-            epoch: output.epoch,
-            pool_root: output.pool_root,
-            nav: output.nav,
-            holdings_commitment: output.holdings_commitment,
-        }
+    /// Runs the reporter, sets the proof facts the sequencer would put on the vault's next call,
+    /// and returns the report to submit.
+    fn prove(self: @PEnv, input: NavReportInput) -> NavReport {
+        let output = self.reporter().report_nav(input);
+        let block = self.nav().latest_snapshot().block_number;
+        let message = message_hash(*self.reporter, output.span());
+        cheat_proof_facts(
+            *self.vault, proof_facts(block, array![message].span()), CheatSpan::TargetCalls(1),
+        );
+        report_from_output(output.span())
     }
 
     /// Snapshot, prove with `notes`, and submit. Returns the new checkpoint.
@@ -380,46 +411,12 @@ pub impl PEnvImpl of PEnvTrait {
     }
 }
 
-/// Copies a `NavInput`; its spans share storage, so this is cheap.
-#[generate_trait]
-pub impl NavInputCloneImpl of NavInputCloneTrait {
-    fn clone_shallow(self: @NavInput) -> NavInput {
-        let mut notes = array![];
-        for note in *self.notes {
-            notes
-                .append(
-                    NoteInput {
-                        token_index: *note.token_index,
-                        amount: *note.amount,
-                        salt: *note.salt,
-                        leaf_index: *note.leaf_index,
-                        path: *note.path,
-                    },
-                );
-        }
-        let mut proofs = array![];
-        for proof in *self.absence_proofs {
-            proofs
-                .append(
-                    AbsenceProof {
-                        value: *proof.value,
-                        next_value: *proof.next_value,
-                        leaf_index: *proof.leaf_index,
-                        path: *proof.path,
-                    },
-                );
-        }
-        NavInput {
-            epoch: *self.epoch,
-            total_supply: *self.total_supply,
-            tokens: *self.tokens,
-            owner: *self.owner,
-            nullifier_key: *self.nullifier_key,
-            note_root: *self.note_root,
-            nullifier_root: *self.nullifier_root,
-            notes: notes.span(),
-            absence_proofs: proofs.span(),
-            holdings_salt: *self.holdings_salt,
-        }
-    }
+/// The report a reporter's output stands for: `[vault, epoch, snapshot, nav.low, nav.high,
+/// holdings, key hash]`.
+pub fn report_from_output(output: Span<felt252>) -> NavReport {
+    let epoch: u64 = (*output.at(1)).try_into().unwrap();
+    let nav = u256 {
+        low: (*output.at(3)).try_into().unwrap(), high: (*output.at(4)).try_into().unwrap(),
+    };
+    NavReport { epoch, nav, holdings_commitment: *output.at(5) }
 }

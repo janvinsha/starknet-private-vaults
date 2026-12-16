@@ -1,57 +1,64 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  channelKey,
+  channelMarker,
+  derivePublicKey,
+  encryptAmount,
   expectedOutput,
-  noteCommitment,
-  nullifierLeaf,
-  serializeNavInput,
-  treePath,
-  type NavInput,
+  messageHash,
+  noteId,
+  nullifier,
+  snapshotHash,
+  tokensHash,
+  type NavReportInput,
 } from "../src/nav.js";
 
-// The same input the Cairo NAV program is run on in nav_program/fixtures. The expected output
-// was produced by `scarb execute` on that program, so this pins the TypeScript hashing to Cairo.
-const fixtures = new URL("../../nav_program/fixtures/", import.meta.url);
-const readJson = (name: string): string[] => JSON.parse(readFileSync(new URL(name, fixtures), "utf8"));
+// The same vectors `tests/test_strk20_vectors.cairo` checks against the Cairo hashing.
+const vectors = JSON.parse(
+  readFileSync(new URL("./fixtures/strk20-vectors.json", import.meta.url), "utf8"),
+  (_k, v) => (typeof v === "string" && v.startsWith("0x") ? BigInt(v) : v),
+);
 
-function sampleInput(): NavInput {
-  const nfTree = treePath([nullifierLeaf(0n, 0n)], 0);
-  const notes = [
-    { token: 0x2n, amount: 5n * 10n ** 17n, salt: 0x1n },
-    { token: 0x1n, amount: 250_000_000n, salt: 0x7n },
-  ];
-  const commitments = notes.map((n) => noteCommitment(0xacn, n.token, n.amount, n.salt));
-  const noteTree = (i: number) => treePath(commitments, i);
-  return {
-    epoch: 2n,
-    totalSupply: 2_000_000_000n,
-    tokens: [
-      { token: 0x1n, scale: 1_000_000n, price: 1_000_000n, vaultBalance: 500_000_000n, accountBalance: 100_000_000n },
-      { token: 0x2n, scale: 10n ** 18n, price: 3_000_000_000n, vaultBalance: 0n, accountBalance: 0n },
-    ],
-    owner: 0xacn,
-    nullifierKey: 0x99n,
-    noteRoot: noteTree(0).root,
-    nullifierRoot: nfTree.root,
-    notes: [
-      { tokenIndex: 1, amount: notes[0]!.amount, salt: notes[0]!.salt, leafIndex: 0n, path: noteTree(0).path },
-      { tokenIndex: 0, amount: notes[1]!.amount, salt: notes[1]!.salt, leafIndex: 1n, path: noteTree(1).path },
-    ],
-    absenceProofs: [0, 1].map(() => ({ value: 0n, nextValue: 0n, leafIndex: 0n, path: nfTree.path })),
-    holdingsSalt: 0x5n,
-  };
-}
+const sender = 0x5e4dn;
+const recipient = 0xacc0n;
+const key = 0x5eed0f7e57acc0n;
+const token = 0x7e7an;
 
-describe("NAV program vector", () => {
-  it("serializes to the fixture the Cairo program runs on", () => {
-    const felts = serializeNavInput(sampleInput()).map((f) => BigInt(f));
-    expect(felts).toEqual(readJson("sample_input.json").map((f) => BigInt(f)));
+describe("STRK20 vectors", () => {
+  it("match the Cairo pool hashes", () => {
+    const pub = derivePublicKey(key);
+    expect(pub).toBe(vectors.publicKey);
+    const ck = channelKey(sender, 0x5e4de4n, recipient, pub);
+    expect(ck).toBe(vectors.channelKey);
+    expect(channelMarker(ck, sender, recipient, pub)).toBe(vectors.channelMarker);
+    expect(noteId(ck, token, 3)).toBe(vectors.noteId);
+    expect(nullifier(ck, token, 3, key)).toBe(vectors.nullifier);
+    expect(encryptAmount(123456789n, 77n, ck, token, 3)).toBe(vectors.encrypted);
   });
 
-  it("matches the Cairo program's output", () => {
-    const output = expectedOutput(sampleInput());
-    expect(output).toEqual(readJson("sample_output.json").map((f) => BigInt(f)));
-    // 600 USDC public, 250 USDC in a note, 0.5 WETH at $3,000.
-    expect(output[3]).toBe(2_350_000_000n);
+  it("match the Cairo NAV output and message hash", () => {
+    const pub = derivePublicKey(key);
+    const ck = channelKey(sender, 0x5e4de4n, recipient, pub);
+    const input: NavReportInput = {
+      vault: 0xa017n,
+      ownerPrivateKey: key,
+      holdingsSalt: 0x5n,
+      tokens: [
+        { token: 0x1n, scale: 1_000_000n, price: 1_000_000n, vaultBalance: 500_000_000n, accountBalance: 100_000_000n },
+        { token, scale: 10n ** 18n, price: 3_000_000_000n, vaultBalance: 0n, accountBalance: 0n },
+      ],
+      notes: [
+        { sender, channelKey: ck, tokenIndex: 1, index: 0, amount: 5n * 10n ** 17n },
+        { sender, channelKey: ck, tokenIndex: 0, index: 0, amount: 250_000_000n },
+      ],
+    };
+    const th = tokensHash(input.tokens);
+    expect(th).toBe(vectors.tokensHash);
+    const sh = snapshotHash(2n, 2_000_000_000n, th);
+    expect(sh).toBe(vectors.snapshotHash);
+    const output = expectedOutput(input, { epoch: 2n, snapshotHash: sh });
+    expect(output).toEqual(vectors.output);
+    expect(messageHash(0xbeefn, output)).toBe(vectors.message);
   });
 });

@@ -1,4 +1,5 @@
 use openzeppelin_interfaces::erc20::IERC20DispatcherTrait;
+use private_vaults::interfaces::nav_reporter::INavReporterDispatcherTrait;
 use private_vaults::interfaces::private_vault::{
     IPrivateVaultAdminDispatcherTrait, IPrivateVaultDispatcherTrait,
     IPrivateVaultNavDispatcherTrait, IPrivateVaultOperationsDispatcherTrait,
@@ -6,7 +7,7 @@ use private_vaults::interfaces::private_vault::{
 use private_vaults::types::{ConfigChange, FeeConfig, NavReport, TokenAmount, WithdrawalStatus};
 use snforge_std::{start_cheat_caller_address, stop_cheat_caller_address};
 use crate::private_utils::{
-    DAY, PEnvTrait, TestNote, account, default_guards, guardian, psetup, psetup_with,
+    DAY, PEnvTrait, account, default_guards, enc_note, guardian, open_note, psetup, psetup_with,
 };
 use crate::utils::{ONE_ETH, ONE_USDC, alice, bob, leader, owner, treasury};
 
@@ -62,9 +63,7 @@ fn test_private_notes_count_toward_nav() {
     assert_eq!(account_usdc, 1_500 * ONE_USDC);
 
     env.warp(3_600);
-    let notes = array![
-        TestNote { token: env.weth, amount: (ONE_ETH / 2).try_into().unwrap(), salt: 'n1' },
-    ];
+    let notes = array![enc_note(env.weth, (ONE_ETH / 2).try_into().unwrap()),];
     let checkpoint = env.checkpoint_with(notes.span());
     // 500 USDC public in the vault, 500 USDC in the account, 0.5 WETH at $3,000 in a note.
     assert_eq!(checkpoint.nav, 2_500 * ONE_USDC);
@@ -116,12 +115,50 @@ fn test_submit_nav_rejects_unproven_report() {
 }
 
 #[test]
-#[should_panic(expected: 'Vault: unknown pool root')]
-fn test_submit_nav_rejects_unknown_root() {
+#[should_panic(expected: 'Proof: no proof facts')]
+fn test_submit_nav_needs_a_proof() {
     let env = funded();
     env.warp(3_600);
     env.nav().snapshot();
-    env.nav().submit_nav(NavReport { epoch: 2, pool_root: 'nope', nav: 1, holdings_commitment: 0 });
+    env.nav().submit_nav(NavReport { epoch: 2, nav: 1, holdings_commitment: 0 });
+}
+
+#[test]
+#[should_panic(expected: 'Vault: proof not at snapshot')]
+fn test_submit_nav_rejects_proof_at_other_block() {
+    let env = funded();
+    env.warp(3_600);
+    env.nav().snapshot();
+    let tokens = env.token_snapshots();
+    let report = env.prove(env.nav_input(array![].span(), tokens));
+    let block = env.nav().latest_snapshot().block_number;
+    snforge_std::cheat_proof_facts(
+        env.vault,
+        crate::private_utils::proof_facts(block + 1, array![].span()),
+        snforge_std::CheatSpan::TargetCalls(1),
+    );
+    env.nav().submit_nav(report);
+}
+
+#[test]
+#[should_panic(expected: 'Vault: NAV proof not verified')]
+fn test_submit_nav_rejects_another_contracts_message() {
+    let env = funded();
+    env.warp(3_600);
+    env.nav().snapshot();
+    let tokens = env.token_snapshots();
+    let input = env.nav_input(array![].span(), tokens);
+    let output = env.reporter().compute_nav(input);
+    let report = crate::private_utils::report_from_output(output.span());
+    // Same payload, but sent by some other contract.
+    let forged = private_vaults::strk20::proof_facts::message_hash(alice(), output.span());
+    let block = env.nav().latest_snapshot().block_number;
+    snforge_std::cheat_proof_facts(
+        env.vault,
+        crate::private_utils::proof_facts(block, array![forged].span()),
+        snforge_std::CheatSpan::TargetCalls(1),
+    );
+    env.nav().submit_nav(report);
 }
 
 #[test]
@@ -131,7 +168,16 @@ fn test_submit_nav_rejects_replay() {
     env.deposit_as(alice(), ONE_USDC);
     env.nav().snapshot();
     let tokens = env.token_snapshots();
-    let report = env.prove(env.nav_input(array![].span(), tokens));
+    let input = env.nav_input(array![].span(), tokens);
+    let output = env.reporter().compute_nav(input);
+    let report = crate::private_utils::report_from_output(output.span());
+    let message = private_vaults::strk20::proof_facts::message_hash(env.reporter, output.span());
+    let block = env.nav().latest_snapshot().block_number;
+    snforge_std::cheat_proof_facts(
+        env.vault,
+        crate::private_utils::proof_facts(block, array![message].span()),
+        snforge_std::CheatSpan::TargetCalls(2),
+    );
     env.nav().submit_nav(report);
     env.nav().submit_nav(report);
 }
@@ -154,9 +200,7 @@ fn test_loss_stop_halts_trading() {
     stop_cheat_caller_address(env.usdc);
     env.set_price(env.weth, crate::utils::WETH_PRICE / 2);
     env.warp(3_600);
-    let notes = array![
-        TestNote { token: env.weth, amount: (ONE_ETH / 3).try_into().unwrap(), salt: 'n1' },
-    ];
+    let notes = array![open_note(env.weth, (ONE_ETH / 3).try_into().unwrap()),];
     env.checkpoint_with(notes.span());
 
     assert!(env.vault().is_trading_halted());

@@ -99,8 +99,8 @@ npm run dev
 `PrivateCopyVault` is the private version. The vault's holdings sit as STRK20 privacy-pool notes
 owned by a vault account that the leader and a guardian server co-sign. Trades go through our
 own `privacy_invoke` anonymizer with an oracle price floor, a token allow-list and a size cap.
-Share price comes from a Cairo NAV program whose proof is checked on chain before each
-checkpoint, so the track record (returns, high-water mark, drawdown) is provable without
+Share price comes from a NAV reporter run in the virtual Starknet OS against the pool's state,
+proven the same way STRK20 proves its own client actions, so the track record (returns, high-water mark, drawdown) is provable without
 revealing positions. Guards: locked leader stake, loss stop, NAV freshness, escape hatch,
 timelocked config and deposit caps.
 
@@ -108,11 +108,10 @@ timelocked config and deposit caps.
 - Threat model: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)
 - What is real and what is a stand-in: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Strategy server: [server/](server/)
-- NAV program executable: [nav_program/](nav_program/)
 
-Stand-ins until STRK20 publishes them: the pool contract and its root view, the note and
-nullifier formats in the NAV program, the proof fact registry, and note discovery in the
-server.
+It targets the live STRK20 pool (Sepolia `0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91`).
+Still to arrange with Starknet: prover access for the NAV reporter, screening for the
+anonymizer, and indexer access for note discovery. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Roadmap
 

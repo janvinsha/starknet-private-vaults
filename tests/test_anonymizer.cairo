@@ -14,6 +14,9 @@ use private_vaults::mocks::privacy_pool::{
 use private_vaults::mocks::swap_adapter::{
     IMockSwapAdapterDispatcher, IMockSwapAdapterDispatcherTrait,
 };
+use private_vaults::strk20::hashes::{pack, unpack};
+use private_vaults::strk20::objects::{Note, OPEN_NOTE_SALT};
+use private_vaults::strk20::pool::{IPrivacyPoolViewsDispatcher, IPrivacyPoolViewsDispatcherTrait};
 use snforge_std::start_cheat_caller_address;
 use starknet::ContractAddress;
 use crate::utils::{
@@ -59,6 +62,9 @@ fn setup() -> AEnv {
     let anonymizer = deploy("PrivateSwapAnonymizer", calldata);
     // The pool's own balance stands in for the tokens a private withdrawal releases.
     IMockERC20Dispatcher { contract_address: usdc }.mint(pool, 1_000_000 * ONE_USDC);
+    // The vault account creates an empty open note for the swap's output first.
+    IMockPrivacyPoolDispatcher { contract_address: pool }
+        .write_note('note', Note { packed_value: pack(OPEN_NOTE_SALT, 0), token: weth });
     AEnv { anonymizer, pool, adapter, usdc, weth, strk }
 }
 
@@ -80,6 +86,15 @@ fn invoke_calldata(
     calldata.span()
 }
 
+/// What the pool holds in open note `note_id`.
+fn open_note_balance(env: AEnv, note_id: felt252, token: ContractAddress) -> u256 {
+    let note = IPrivacyPoolViewsDispatcher { contract_address: env.pool }.get_note(note_id);
+    assert_eq!(note.token, token);
+    let (salt, amount) = unpack(note.packed_value);
+    assert_eq!(salt, OPEN_NOTE_SALT);
+    amount.into()
+}
+
 fn swap(env: AEnv, amount_in: u256, min_out: u128) {
     IMockPrivacyPoolDispatcher { contract_address: env.pool }
         .invoke_external(
@@ -94,8 +109,8 @@ fn swap(env: AEnv, amount_in: u256, min_out: u128) {
 fn test_swap_lands_in_open_note() {
     let env = setup();
     swap(env, 3_000 * ONE_USDC, 0);
-    let pool = IMockPrivacyPoolDispatcher { contract_address: env.pool };
-    assert_eq!(pool.open_note_balance('note', env.weth), ONE_ETH);
+    assert_eq!(open_note_balance(env, 'note', env.weth), ONE_ETH);
+    assert_eq!(IERC20Dispatcher { contract_address: env.weth }.balance_of(env.pool), ONE_ETH);
     let weth = IERC20Dispatcher { contract_address: env.weth };
     let usdc = IERC20Dispatcher { contract_address: env.usdc };
     assert_eq!(weth.balance_of(env.anonymizer), 0);
@@ -168,7 +183,27 @@ fn test_fuzz_floor_always_holds(amount: u64, haircut: u16) {
     let floor = IPrivateSwapAnonymizerDispatcher { contract_address: env.anonymizer }
         .min_output(env.usdc, amount_in.try_into().unwrap(), env.weth, 0);
     swap(env, amount_in, 0);
-    let got = IMockPrivacyPoolDispatcher { contract_address: env.pool }
-        .open_note_balance('note', env.weth);
+    let got = open_note_balance(env, 'note', env.weth);
     assert!(got >= floor);
+}
+
+#[test]
+#[should_panic(expected: 'Pool: note already deposited')]
+fn test_open_note_takes_one_deposit() {
+    let env = setup();
+    swap(env, 3_000 * ONE_USDC, 0);
+    swap(env, 3_000 * ONE_USDC, 0);
+}
+
+#[test]
+#[should_panic(expected: 'Pool: note not found')]
+fn test_swap_needs_an_open_note() {
+    let env = setup();
+    IMockPrivacyPoolDispatcher { contract_address: env.pool }
+        .invoke_external(
+            env.anonymizer,
+            env.usdc,
+            ONE_USDC,
+            invoke_calldata(env.usdc, ONE_USDC.try_into().unwrap(), env.weth, 0, 'missing'),
+        );
 }

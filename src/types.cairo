@@ -57,12 +57,11 @@ pub struct NavSnapshot {
     pub snapshot_hash: felt252,
 }
 
-/// A NAV claimed for the latest snapshot, backed by a proof in the fact registry.
+/// A NAV claimed for the latest snapshot. The transaction that submits it carries a virtual
+/// Starknet OS proof of the NAV reporter's run against the snapshot's block.
 #[derive(Copy, Drop, Debug, PartialEq, Serde)]
 pub struct NavReport {
     pub epoch: u64,
-    /// Root of the pool's note and nullifier trees the proof was made against.
-    pub pool_root: felt252,
     /// Total value of the vault in base asset: notes plus public balances.
     pub nav: u256,
     /// Salted hash of the private holdings, which depositors and auditors can open.
@@ -80,7 +79,8 @@ pub struct Checkpoint {
     /// Base asset per share, scaled by 1e18, with the same virtual offsets as share pricing.
     pub share_price_wad: u256,
     pub holdings_commitment: felt252,
-    pub pool_root: felt252,
+    /// The block whose pool state the NAV proof read.
+    pub proof_block: u64,
 }
 
 /// Running performance statistics, updated on every accepted NAV.
@@ -122,10 +122,9 @@ pub enum ConfigChange {
     SetTreasury: ContractAddress,
     SetPriceOracle: ContractAddress,
     SetVaultAccount: ContractAddress,
-    SetPoolRoots: ContractAddress,
-    /// Fact registry and the hash of the NAV program it must have verified.
-    SetNavVerifier: (ContractAddress, felt252),
-    /// Hash of the vault account's nullifier key, which the NAV program outputs.
+    /// The NAV reporter contract whose proven messages `submit_nav` accepts.
+    SetNavReporter: ContractAddress,
+    /// Hash of the vault account's pool private key, which the NAV reporter outputs.
     SetNullifierKeyHash: felt252,
     SetFeeConfig: FeeConfig,
     SetGuards: Guards,

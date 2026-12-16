@@ -75,16 +75,17 @@ pub trait IPrivateVault<TState> {
 #[starknet::interface]
 pub trait IPrivateVaultNav<TState> {
     /// Opens a new epoch: accrues fees and records the share supply, every tracked token's
-    /// public balances in the vault and the vault account, and oracle prices. The NAV program
+    /// public balances in the vault and the vault account, and oracle prices. The NAV reporter
     /// must commit to exactly this snapshot. Callable by anyone, at most once per
     /// `min_epoch_interval`.
     fn snapshot(ref self: TState) -> NavSnapshot;
 
-    /// Accepts a NAV for the latest snapshot if the fact registry holds a verified proof that
-    /// the NAV program produced it. Callable by anyone.
+    /// Accepts a NAV for the latest snapshot if this transaction carries a virtual Starknet OS
+    /// proof, made against the snapshot's block, that the NAV reporter sent exactly the expected
+    /// message. Callable by anyone.
     fn submit_nav(ref self: TState, report: NavReport) -> Checkpoint;
 
-    /// The program output `submit_nav` expects for `report`, for provers and tests.
+    /// The reporter message `submit_nav` expects for `report`, for provers and tests.
     fn expected_nav_output(self: @TState, report: NavReport) -> Array<felt252>;
 
     fn latest_snapshot(self: @TState) -> NavSnapshot;
@@ -93,9 +94,7 @@ pub trait IPrivateVaultNav<TState> {
     /// Up to `count` checkpoints starting at index `from`, oldest first.
     fn checkpoints(self: @TState, from: u64, count: u64) -> Array<Checkpoint>;
     fn track_record(self: @TState) -> TrackRecord;
-    fn nav_verifier(self: @TState) -> ContractAddress;
-    fn nav_program_hash(self: @TState) -> felt252;
-    fn pool_roots(self: @TState) -> ContractAddress;
+    fn nav_reporter(self: @TState) -> ContractAddress;
     fn nullifier_key_hash(self: @TState) -> felt252;
 }
 

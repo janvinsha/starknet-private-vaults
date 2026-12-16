@@ -37,15 +37,12 @@ pub mod PrivateCopyVault {
         MAX_NAV_AGE, MAX_PAYOUT_TOLERANCE_BPS, MAX_TIMELOCK_DELAY, MAX_TRACKED_TOKENS,
         MIN_TIMELOCK_DELAY,
     };
-    use crate::interfaces::nav_verifier::{
-        INavFactRegistryDispatcher, INavFactRegistryDispatcherTrait,
-    };
     use crate::interfaces::price_oracle::{IPriceOracleDispatcher, IPriceOracleDispatcherTrait};
     use crate::interfaces::private_vault::{
         IPrivateVault, IPrivateVaultAdmin, IPrivateVaultNav, IPrivateVaultOperations,
     };
-    use crate::nav_hash::{TokenSnapshot, fact, nav_output, snapshot_hash, tokens_hash};
-    use crate::strk20::pool::{IPrivacyPoolRootsDispatcher, IPrivacyPoolRootsDispatcherTrait};
+    use crate::nav_hash::{TokenSnapshot, nav_output, snapshot_hash, tokens_hash};
+    use crate::strk20::proof_facts;
     use crate::types::{
         Checkpoint, ConfigChange, FeeConfig, Guards, NavReport, NavSnapshot, TokenAmount,
         TrackRecord, WithdrawalRequest, WithdrawalStatus,
@@ -93,9 +90,7 @@ pub mod PrivateCopyVault {
         treasury: ContractAddress,
         vault_account: ContractAddress,
         price_oracle: ContractAddress,
-        pool_roots: ContractAddress,
-        nav_verifier: ContractAddress,
-        nav_program_hash: felt252,
+        nav_reporter: ContractAddress,
         nullifier_key_hash: felt252,
         fee_config: FeeConfig,
         guards: Guards,
@@ -243,7 +238,8 @@ pub mod PrivateCopyVault {
         #[key]
         pub epoch: u64,
         pub checkpoint: Checkpoint,
-        pub fact: felt252,
+        /// Hash of the reporter's message, as the proof's facts list it.
+        pub message: felt252,
     }
 
     #[derive(Drop, PartialEq, Debug, starknet::Event)]
@@ -310,9 +306,7 @@ pub mod PrivateCopyVault {
         guardian: ContractAddress,
         treasury: ContractAddress,
         price_oracle: ContractAddress,
-        pool_roots: ContractAddress,
-        nav_verifier: ContractAddress,
-        nav_program_hash: felt252,
+        nav_reporter: ContractAddress,
         nullifier_key_hash: felt252,
         fee_config: FeeConfig,
         guards: Guards,
@@ -331,8 +325,7 @@ pub mod PrivateCopyVault {
         self._set_guardian(guardian);
         self._set_treasury(treasury);
         self._set_price_oracle(price_oracle);
-        self._set_pool_roots(pool_roots);
-        self._set_nav_verifier(nav_verifier, nav_program_hash);
+        self._set_nav_reporter(nav_reporter);
         self.nullifier_key_hash.write(nullifier_key_hash);
         self._set_fee_config(fee_config);
         self._set_guards(guards);
@@ -601,19 +594,14 @@ pub mod PrivateCopyVault {
             assert(snapshot.epoch != 0, errors::NO_SNAPSHOT);
             assert(report.epoch == snapshot.epoch, errors::WRONG_EPOCH);
             assert(self.latest_proven_epoch.read() < report.epoch, errors::ALREADY_PROVEN);
-            assert(
-                IPrivacyPoolRootsDispatcher { contract_address: self.pool_roots.read() }
-                    .is_known_root(report.pool_root),
-                errors::UNKNOWN_ROOT,
-            );
-
+            // The NAV is proven client-side, the way STRK20 proves pool actions: the reporter ran
+            // in the virtual Starknet OS against the snapshot's block, and this transaction
+            // carries that proof. Its facts must hold the hash of the exact message we expect.
+            let facts = proof_facts::read_proof_facts();
+            assert(facts.base_block_number == snapshot.block_number, errors::WRONG_PROOF_BLOCK);
             let output = self._expected_output(report, snapshot);
-            let fact = fact(self.nav_program_hash.read(), output.span());
-            assert(
-                INavFactRegistryDispatcher { contract_address: self.nav_verifier.read() }
-                    .is_valid_fact(fact),
-                errors::INVALID_PROOF,
-            );
+            let message = proof_facts::message_hash(self.nav_reporter.read(), output.span());
+            assert(proof_facts::proves_message(@facts, message), errors::INVALID_PROOF);
 
             let checkpoint = Checkpoint {
                 epoch: report.epoch,
@@ -622,12 +610,12 @@ pub mod PrivateCopyVault {
                 total_supply: snapshot.total_supply,
                 share_price_wad: math::share_price_wad(report.nav, snapshot.total_supply),
                 holdings_commitment: report.holdings_commitment,
-                pool_root: report.pool_root,
+                proof_block: facts.base_block_number,
             };
             self.checkpoints.push(checkpoint);
             self.latest_proven_epoch.write(report.epoch);
             self._update_track_record(checkpoint);
-            self.emit(NavAccepted { epoch: report.epoch, checkpoint, fact });
+            self.emit(NavAccepted { epoch: report.epoch, checkpoint, message });
             self.reentrancy_guard.end();
             checkpoint
         }
@@ -665,16 +653,8 @@ pub mod PrivateCopyVault {
             self.track_record.read()
         }
 
-        fn nav_verifier(self: @ContractState) -> ContractAddress {
-            self.nav_verifier.read()
-        }
-
-        fn nav_program_hash(self: @ContractState) -> felt252 {
-            self.nav_program_hash.read()
-        }
-
-        fn pool_roots(self: @ContractState) -> ContractAddress {
-            self.pool_roots.read()
+        fn nav_reporter(self: @ContractState) -> ContractAddress {
+            self.nav_reporter.read()
         }
 
         fn nullifier_key_hash(self: @ContractState) -> felt252 {
@@ -945,8 +925,7 @@ pub mod PrivateCopyVault {
 
         fn _is_nav_configured(self: @ContractState) -> bool {
             self.vault_account.read().is_non_zero()
-                && self.nav_verifier.read().is_non_zero()
-                && self.nav_program_hash.read() != 0
+                && self.nav_reporter.read().is_non_zero()
                 && self.nullifier_key_hash.read() != 0
         }
 
@@ -975,9 +954,9 @@ pub mod PrivateCopyVault {
             self: @ContractState, report: NavReport, snapshot: NavSnapshot,
         ) -> Array<felt252> {
             nav_output(
+                get_contract_address(),
                 report.epoch,
                 snapshot.snapshot_hash,
-                report.pool_root,
                 report.nav,
                 report.holdings_commitment,
                 self.nullifier_key_hash.read(),
@@ -1105,9 +1084,7 @@ pub mod PrivateCopyVault {
                     assert(account.is_non_zero(), errors::ZERO_ADDRESS);
                     self.vault_account.write(account);
                 },
-                ConfigChange::SetPoolRoots(pool_roots) => self._set_pool_roots(pool_roots),
-                ConfigChange::SetNavVerifier((verifier, program_hash)) => self
-                    ._set_nav_verifier(verifier, program_hash),
+                ConfigChange::SetNavReporter(reporter) => self._set_nav_reporter(reporter),
                 ConfigChange::SetNullifierKeyHash(hash) => self.nullifier_key_hash.write(hash),
                 ConfigChange::SetFeeConfig(fee_config) => {
                     // Charge the time elapsed so far at the old rate.
@@ -1184,17 +1161,9 @@ pub mod PrivateCopyVault {
             self.price_oracle.write(price_oracle);
         }
 
-        fn _set_pool_roots(ref self: ContractState, pool_roots: ContractAddress) {
-            assert(pool_roots.is_non_zero(), errors::ZERO_ADDRESS);
-            self.pool_roots.write(pool_roots);
-        }
-
-        fn _set_nav_verifier(
-            ref self: ContractState, verifier: ContractAddress, program_hash: felt252,
-        ) {
-            assert(verifier.is_non_zero(), errors::ZERO_ADDRESS);
-            self.nav_verifier.write(verifier);
-            self.nav_program_hash.write(program_hash);
+        fn _set_nav_reporter(ref self: ContractState, nav_reporter: ContractAddress) {
+            assert(nav_reporter.is_non_zero(), errors::ZERO_ADDRESS);
+            self.nav_reporter.write(nav_reporter);
         }
 
         fn _set_fee_config(ref self: ContractState, fee_config: FeeConfig) {

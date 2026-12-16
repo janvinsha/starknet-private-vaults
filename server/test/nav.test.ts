@@ -1,65 +1,57 @@
 import { describe, expect, it } from "vitest";
 import {
-  TREE_DEPTH,
+  decodeNoteAmount,
+  encryptAmount,
   expectedOutput,
-  merkleRoot,
-  noteCommitment,
-  nullifierLeaf,
-  serializeNavInput,
-  treePath,
-  zeroHashes,
-  type NavInput,
+  noteId,
+  pack,
+  serializeNavReportInput,
+  sortNotes,
+  type NavReportInput,
 } from "../src/nav.js";
 
-describe("trees", () => {
-  it("paths verify against their root", () => {
-    const leaves = [11n, 22n, 33n];
-    for (let i = 0; i < leaves.length; i++) {
-      const { root, path } = treePath(leaves, i);
-      expect(path).toHaveLength(TREE_DEPTH);
-      expect(merkleRoot(leaves[i]!, BigInt(i), path)).toBe(root);
-    }
+const ck = 0xc4n;
+const input: NavReportInput = {
+  vault: 0xa017n,
+  ownerPrivateKey: 0x99n,
+  holdingsSalt: 0x5n,
+  tokens: [
+    { token: 0x1n, scale: 1_000_000n, price: 1_000_000n, vaultBalance: 500_000_000n, accountBalance: 0n },
+    { token: 0x2n, scale: 10n ** 18n, price: 3_000_000_000n, vaultBalance: 0n, accountBalance: 0n },
+  ],
+  notes: [
+    { sender: 0x5n, channelKey: ck, tokenIndex: 1, index: 0, amount: 25n * 10n ** 16n },
+    { sender: 0x5n, channelKey: ck, tokenIndex: 1, index: 1, amount: 25n * 10n ** 16n },
+  ],
+};
+
+describe("notes", () => {
+  it("decodes open and encrypted amounts", () => {
+    expect(decodeNoteAmount(pack(1n, 42n), ck, 0x2n, 0)).toBe(42n);
+    const packed = pack(9n, encryptAmount(42n, 9n, ck, 0x2n, 0));
+    expect(decodeNoteAmount(packed, ck, 0x2n, 0)).toBe(42n);
   });
 
-  it("an empty-ish tree matches the zero hashes", () => {
-    const { root } = treePath([0n], 0);
-    expect(root).toBe(zeroHashes()[TREE_DEPTH]);
+  it("sorts by note id and rejects duplicates", () => {
+    const sorted = sortNotes(input);
+    const ids = sorted.map((n) => noteId(n.channelKey, input.tokens[n.tokenIndex]!.token, n.index));
+    expect([...ids].sort((a, b) => (a < b ? -1 : 1))).toEqual(ids);
+    expect(() => sortNotes({ ...input, notes: [input.notes[0]!, input.notes[0]!] })).toThrow();
   });
 });
 
-describe("NAV input", () => {
-  const nfLeaf = nullifierLeaf(0n, 0n);
-  const nfTree = treePath([nfLeaf], 0);
-  const note = noteCommitment(0xacn, 0x2n, 5n * 10n ** 17n, 0x1n);
-  const noteTree = treePath([note], 0);
-  const input: NavInput = {
-    epoch: 2n,
-    totalSupply: 2_000_000_000n,
-    tokens: [
-      { token: 0x1n, scale: 1_000_000n, price: 1_000_000n, vaultBalance: 500_000_000n, accountBalance: 0n },
-      { token: 0x2n, scale: 10n ** 18n, price: 3_000_000_000n, vaultBalance: 0n, accountBalance: 0n },
-    ],
-    owner: 0xacn,
-    nullifierKey: 0x99n,
-    noteRoot: noteTree.root,
-    nullifierRoot: nfTree.root,
-    notes: [{ tokenIndex: 1, amount: 5n * 10n ** 17n, salt: 0x1n, leafIndex: 0n, path: noteTree.path }],
-    absenceProofs: [{ value: 0n, nextValue: 0n, leafIndex: 0n, path: nfTree.path }],
-    holdingsSalt: 0x5n,
-  };
-
+describe("NAV report input", () => {
   it("prices notes and public balances", () => {
-    const output = expectedOutput(input);
+    const output = expectedOutput(input, { epoch: 2n, snapshotHash: 0x123n });
     expect(output).toHaveLength(7);
+    expect(output[0]).toBe(0xa017n);
     // 500 USDC + 0.5 WETH at $3,000.
     expect(output[3]).toBe(2_000_000_000n);
     expect(output[4]).toBe(0n);
   });
 
-  it("serializes with length prefixes", () => {
-    const felts = serializeNavInput(input);
-    // epoch, supply (2), tokens len, 2 tokens * 9, 4 fields, notes len, 1 note (5 + 20),
-    // proofs len, 1 proof (4 + 20), salt
-    expect(felts).toHaveLength(1 + 2 + 1 + 18 + 4 + 1 + 25 + 1 + 24 + 1);
+  it("serializes in Cairo order", () => {
+    // vault, key, tokens len, 2 tokens * 9, notes len, 2 notes * 4, salt
+    expect(serializeNavReportInput(input)).toHaveLength(3 + 18 + 1 + 8 + 1);
   });
 });

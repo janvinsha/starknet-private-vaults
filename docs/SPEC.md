@@ -3,7 +3,8 @@
 This is the private version of the copy-trading vault. A leader trades a pool of depositors'
 money; depositors share the result. Unlike the public vault, nobody outside can see what the
 vault holds or what the leader trades. Depositors still get a track record they can trust,
-because every NAV figure comes with a STARK proof checked on chain.
+because every NAV figure comes with a proof the sequencer checks, the same kind of client-side
+proof the STRK20 pool itself accepts.
 
 ## Parts
 
@@ -13,9 +14,9 @@ because every NAV figure comes with a STARK proof checked on chain.
 | `VaultAccount` | `src/vault_account.cairo` | Owns the vault's privacy-pool notes; leader + guardian co-sign; fixed call policy |
 | `PrivateSwapAnonymizer` | `src/anonymizer.cairo` | Swap helper the STRK20 pool calls inside a private transaction; price floor, allow-list, size cap |
 | `PragmaOracleAdapter` | `src/oracles/pragma.cairo` | Token-to-token quotes from Pragma USD medians, with staleness and source checks |
-| NAV program | `src/nav_program.cairo`, `nav_program/` | Proves NAV from notes and public balances without revealing them |
-| Strategy server | `server/` | Holds the viewing key and guardian key; checks guards; plans trades and withdrawals; builds NAV inputs |
-| Frontend | `web/src/app/private/` | Track record, private deposit through the STRK20 Wallet API, withdrawal requests |
+| `NavReporter` | `src/nav_reporter.cairo` | Reads the pool's notes and nullifiers, run in the virtual Starknet OS so its NAV message can be proven without revealing the notes |
+| Strategy server | `server/` | Holds the vault account's pool key and the guardian key; checks guards; plans trades and withdrawals; builds NAV inputs |
+| Frontend | `web/src/app/private/` | Track record, pool status, private deposit and withdrawal through the depositor's STRK20 shadow account |
 
 ## Roles
 
@@ -32,24 +33,30 @@ because every NAV figure comes with a STARK proof checked on chain.
    management fee, records the share supply and, for each tracked token, its scale, oracle
    price in the base asset, and the public balances of the vault and the vault account. It
    stores `snapshot_hash` and emits every value so a prover can rebuild it.
-2. The guardian runs the NAV program off chain with the vault account's notes and proves it
-   with Stwo. The proof is verified on Starknet by the verifier, which records a fact.
-3. `submit_nav(report)` (anyone) checks the pool root is one the pool knows, rebuilds the
-   program's seven-felt output from the report and the stored snapshot, and checks the
-   verifier recorded `poseidon(program_hash, poseidon(output))`. It then stores a
-   checkpoint and updates the track record.
+2. The guardian runs `NavReporter.report_nav` in the virtual Starknet OS against the block of
+   the snapshot, with the vault account's private key and note openings as private inputs, and
+   proves that run. The run reads the pool's storage at that block and sends one L2-to-L1
+   message: `[vault, epoch, snapshot_hash, nav.low, nav.high, holdings_commitment,
+   nullifier_key_hash]`.
+3. `submit_nav(report)` (anyone, with that proof attached to the transaction) reads the proof
+   facts from `tx_info`, checks they come from the virtual OS and that the proof's base block
+   is the snapshot's block, rebuilds the seven-felt message from the report and the stored
+   snapshot, and checks its hash, sent from the vault's `nav_reporter`, is among the proven
+   messages. It then stores a checkpoint and updates the track record.
 
 A new snapshot waits until the previous one is proven, unless that proof is more than
 `max_nav_age` late, so pricing never silently skips an epoch.
 
-### What the NAV program proves
+### What the NAV report proves
 
-For each note it counts: the note is in the pool's note tree, belongs to the vault account,
-and its nullifier is absent from the nullifier tree. Notes must come in strictly increasing
-leaf order, so none counts twice. NAV is the sum over tokens of
-`(vault balance + account balance + notes) × price / scale`. The output also carries a
-salted commitment to the per-token totals and a hash of the nullifier key, which the vault
-pins so the prover cannot use a different key.
+For each note it counts, against the pool's storage at the snapshot block: the channel the
+note came through runs to the vault account (its channel marker exists), the note exists with
+the token claimed, and its nullifier, made with the vault account's key, is not written, so it
+is unspent. The key must be the one the vault account registered with the pool. Notes must come
+in strictly increasing note id order, so none counts twice. NAV is the sum over tokens of
+`(vault balance + account balance + notes) × price / scale`. The message also carries a salted
+commitment to the per-token totals and a hash of the key, which the vault pins so the prover
+cannot use a different key.
 
 It proves soundness, not completeness: a prover could leave notes out and understate NAV,
 but cannot overstate it. See the threat model.
