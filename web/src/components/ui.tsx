@@ -50,7 +50,7 @@ export function Button({ variant = "primary", className = "", ...props }: Button
   return (
     <button
       type="button"
-      className={`focus-visible:outline-accent inline-flex h-9 items-center justify-center rounded-[3px] px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed ${styles} ${className}`}
+      className={`focus-visible:outline-accent inline-flex h-10 items-center justify-center rounded-[3px] px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed sm:h-9 ${styles} ${className}`}
       {...props}
     />
   );
@@ -94,7 +94,7 @@ export function AmountInput({
             type="button"
             onClick={onMax}
             disabled={disabled}
-            className="text-accent hover:text-accent-ink px-2.5 text-xs font-medium"
+            className="text-accent hover:text-accent-ink h-full px-3 text-xs font-medium"
           >
             Max
           </button>
@@ -120,5 +120,5 @@ export function Notice({
     error: "border-red-600 bg-red-50 text-red-800",
     success: "border-accent bg-accent-wash text-accent-ink",
   }[tone];
-  return <div className={`border-l-2 px-3 py-2 text-[13px] ${styles}`}>{children}</div>;
+  return <div className={`border-l-2 px-3 py-2 text-[13px] break-words ${styles}`}>{children}</div>;
 }

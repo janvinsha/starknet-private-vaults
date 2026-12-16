@@ -111,7 +111,7 @@ export function TradeForm({ vault }: { vault: VaultOverview }) {
               type="button"
               onClick={() => setTolerance(bps)}
               aria-pressed={bps === toleranceBps}
-              className={`-ml-px h-8 border px-3 font-mono text-xs first:ml-0 first:rounded-l-[3px] last:rounded-r-[3px] ${
+              className={`-ml-px h-10 border px-3 font-mono text-xs first:ml-0 first:rounded-l-[3px] last:rounded-r-[3px] sm:h-8 ${
                 bps === toleranceBps
                   ? "border-accent bg-accent-wash text-accent-ink relative"
                   : "border-line-strong bg-surface text-ink-2 hover:text-ink"

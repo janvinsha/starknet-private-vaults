@@ -14,7 +14,7 @@ export function VaultTitle({ vault }: { vault: VaultOverview }) {
   return (
     <div>
       <h1 className="text-ink text-lg font-semibold tracking-tight">{vault.name}</h1>
-      <p className="text-ink-2 mt-0.5 font-mono text-xs">
+      <p className="text-ink-2 mt-0.5 font-mono text-xs break-words">
         {vault.symbol} ·{" "}
         <a
           href={contractUrl(config.network, config.vaultAddress)}
@@ -80,9 +80,9 @@ function Figure({
   hint?: string;
 }) {
   return (
-    <div className="bg-surface px-4 py-3">
+    <div className="bg-surface min-w-0 px-4 py-3">
       <dt className="text-ink-2 text-xs">{label}</dt>
-      <dd className="text-ink mt-1 text-lg">
+      <dd className="text-ink mt-1 text-base break-words sm:text-lg">
         {value === null ? (
           <span className="text-muted font-mono">—</span>
         ) : (

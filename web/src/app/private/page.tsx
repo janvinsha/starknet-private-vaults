@@ -83,28 +83,30 @@ function PrivateVault({ address }: { address: string }) {
           </p>
         </Card>
         <Card title="Checkpoints" flush>
-          <table className="w-full text-sm">
-            <thead className="text-muted text-left text-xs">
-              <tr>
-                <th className="px-4 py-2">Epoch</th>
-                <th className="px-4 py-2">Snapshot</th>
-                <th className="px-4 py-2">Proof block</th>
-                <th className="px-4 py-2 text-right">Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...checkpoints].reverse().map((cp) => (
-                <tr key={cp.epoch.toString()} className="border-line border-t">
-                  <td className="px-4 py-2 font-mono">{cp.epoch.toString()}</td>
-                  <td className="px-4 py-2">{new Date(Number(cp.timestamp) * 1000).toLocaleString()}</td>
-                  <td className="px-4 py-2 font-mono">{cp.proofBlock.toString()}</td>
-                  <td className="px-4 py-2 text-right">
-                    <Amount value={formatUnits(cp.nav, asset.decimals)} />
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm whitespace-nowrap">
+              <thead className="text-muted text-left text-xs">
+                <tr>
+                  <th className="px-4 py-2">Epoch</th>
+                  <th className="px-4 py-2">Snapshot</th>
+                  <th className="px-4 py-2">Proof block</th>
+                  <th className="px-4 py-2 text-right">Value</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {[...checkpoints].reverse().map((cp) => (
+                  <tr key={cp.epoch.toString()} className="border-line border-t">
+                    <td className="px-4 py-2 font-mono">{cp.epoch.toString()}</td>
+                    <td className="px-4 py-2">{new Date(Number(cp.timestamp) * 1000).toLocaleString()}</td>
+                    <td className="px-4 py-2 font-mono">{cp.proofBlock.toString()}</td>
+                    <td className="px-4 py-2 text-right">
+                      <Amount value={formatUnits(cp.nav, asset.decimals)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Card>
       </div>
       <div className="grid gap-5">
@@ -131,9 +133,9 @@ function PrivateVault({ address }: { address: string }) {
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-muted text-xs">{label}</dt>
-      <dd className="text-ink mt-1 font-semibold">{children}</dd>
+      <dd className="text-ink mt-1 font-semibold break-words">{children}</dd>
     </div>
   );
 }
@@ -173,7 +175,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return (
     <div className="flex justify-between gap-3">
       <dt className="text-muted">{label}</dt>
-      <dd className="font-mono">{children}</dd>
+      <dd className="min-w-0 text-right font-mono break-all">{children}</dd>
     </div>
   );
 }
@@ -247,12 +249,12 @@ function DepositCard({
       </label>
       <input
         id="private-amount"
-        className="border-line-strong h-9 w-full rounded-[3px] border px-3 font-mono"
+        className="border-line-strong h-10 w-full rounded-[3px] border px-3 font-mono sm:h-9"
         value={text}
         onChange={(e) => setText(e.target.value)}
         inputMode="decimal"
       />
-      <label className="mt-3 flex items-center gap-2 text-sm">
+      <label className="mt-3 flex items-start gap-2 py-1 text-sm">
         <input type="checkbox" checked={usePrivate} onChange={(e) => setUsePrivate(e.target.checked)} />
         Deposit privately from my STRK20 balance
       </label>
@@ -335,7 +337,7 @@ function WithdrawCard({
       </label>
       <input
         id="withdraw-shares"
-        className="border-line-strong h-9 w-full rounded-[3px] border px-3 font-mono"
+        className="border-line-strong h-10 w-full rounded-[3px] border px-3 font-mono sm:h-9"
         value={text}
         onChange={(e) => setText(e.target.value)}
         inputMode="decimal"

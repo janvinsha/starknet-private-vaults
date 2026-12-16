@@ -22,8 +22,23 @@
   color-scheme: light;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   @apply bg-paper text-ink font-sans text-sm antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Phones zoom in on fields with text under 16px, so keep them at 16px there. */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 ::selection {
