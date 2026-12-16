@@ -114,24 +114,24 @@ The vault wired to Starknet's live STRK20 privacy pool. Deploy, leader stake and
 the first NAV snapshot all succeeded. The first proven checkpoint waits on prover access (see
 below). Also in [deployments/sepolia-private.json](deployments/sepolia-private.json).
 
-| Contract | Address |
-|---|---|
+| Contract                         | Address                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | STRK20 privacy pool (Starknet's) | [`0x0254a6b2…0d91`](https://sepolia.voyager.online/contract/0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91) |
-| PrivateCopyVault | [`0x0641f207…fb9d`](https://sepolia.voyager.online/contract/0x0641f2074cc843c5c39cec4db304dc99a8999cad9ea6ea7d3767685f6d3cfb9d) |
-| NavReporter | [`0x0605fddc…379b`](https://sepolia.voyager.online/contract/0x0605fddc9f0da68e1f8ba7286c2620209e62bd6e69e83dcfac6daebe8aab379b) |
-| VaultAccount | [`0x05725f63…df94`](https://sepolia.voyager.online/contract/0x05725f6310b5ff1b01b81937daa6eab24b062bf2f80fa2126114ff5afc92df94) |
-| PrivateSwapAnonymizer | [`0x001cc6fa…c6a5`](https://sepolia.voyager.online/contract/0x001cc6fa2b9291ff87cb95db5f50729b40f3ea07a4fec67a4a8010255106c6a5) |
-| Test USDC (mock) | [`0x05e8273f…7228`](https://sepolia.voyager.online/contract/0x05e8273f6e1907bdc8cb9022f6a3473f9728051c31b516daf506fe3daf9b7228) |
-| Price oracle (mock) | [`0x0276b34a…99d2`](https://sepolia.voyager.online/contract/0x0276b34ace57fde03859e27c78beaf3c4292bf668a5497a91551ec860c6299d2) |
-| Swap adapter (mock) | [`0x034b4330…12b2`](https://sepolia.voyager.online/contract/0x034b4330081b838122206979f2a22e1b7470277618ba8737edf0e8d59b8212b2) |
+| PrivateCopyVault                 | [`0x0641f207…fb9d`](https://sepolia.voyager.online/contract/0x0641f2074cc843c5c39cec4db304dc99a8999cad9ea6ea7d3767685f6d3cfb9d) |
+| NavReporter                      | [`0x0605fddc…379b`](https://sepolia.voyager.online/contract/0x0605fddc9f0da68e1f8ba7286c2620209e62bd6e69e83dcfac6daebe8aab379b) |
+| VaultAccount                     | [`0x05725f63…df94`](https://sepolia.voyager.online/contract/0x05725f6310b5ff1b01b81937daa6eab24b062bf2f80fa2126114ff5afc92df94) |
+| PrivateSwapAnonymizer            | [`0x001cc6fa…c6a5`](https://sepolia.voyager.online/contract/0x001cc6fa2b9291ff87cb95db5f50729b40f3ea07a4fec67a4a8010255106c6a5) |
+| Test USDC (mock)                 | [`0x05e8273f…7228`](https://sepolia.voyager.online/contract/0x05e8273f6e1907bdc8cb9022f6a3473f9728051c31b516daf506fe3daf9b7228) |
+| Price oracle (mock)              | [`0x0276b34a…99d2`](https://sepolia.voyager.online/contract/0x0276b34ace57fde03859e27c78beaf3c4292bf668a5497a91551ec860c6299d2) |
+| Swap adapter (mock)              | [`0x034b4330…12b2`](https://sepolia.voyager.online/contract/0x034b4330081b838122206979f2a22e1b7470277618ba8737edf0e8d59b8212b2) |
 
-| Transaction | Hash |
-|---|---|
-| Declare NavReporter | [`0x00bc5cff…5a20`](https://sepolia.voyager.online/tx/0x00bc5cfff4c287d903a435c3c415296922da869398832921c894b922a6fe5a20) |
-| Declare PrivateCopyVault | [`0x02727aa9…7396`](https://sepolia.voyager.online/tx/0x02727aa9ad525b2b13397d73b0dff7471bbdefd3806d18abbfd489f5c1d47396) |
+| Transaction                 | Hash                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Declare NavReporter         | [`0x00bc5cff…5a20`](https://sepolia.voyager.online/tx/0x00bc5cfff4c287d903a435c3c415296922da869398832921c894b922a6fe5a20) |
+| Declare PrivateCopyVault    | [`0x02727aa9…7396`](https://sepolia.voyager.online/tx/0x02727aa9ad525b2b13397d73b0dff7471bbdefd3806d18abbfd489f5c1d47396) |
 | Deploy and wire to the pool | [`0x02bd3b41…de14`](https://sepolia.voyager.online/tx/0x02bd3b415a34260f9663ce71cfeeabe7b75fab71cf4eea3afc530c901b6ede14) |
-| Leader stake and deposit | [`0x0023ae77…8323`](https://sepolia.voyager.online/tx/0x0023ae77696f3fa3a6b3daa7880ea187bf409312fc4a198fd520f1da18208323) |
-| First NAV snapshot | [`0x0161ddef…1eee`](https://sepolia.voyager.online/tx/0x0161ddeff45535806ce66e2df43a42eae22900389381fa6ac259210d1b144eee) |
+| Leader stake and deposit    | [`0x0023ae77…8323`](https://sepolia.voyager.online/tx/0x0023ae77696f3fa3a6b3daa7880ea187bf409312fc4a198fd520f1da18208323) |
+| First NAV snapshot          | [`0x0161ddef…1eee`](https://sepolia.voyager.online/tx/0x0161ddeff45535806ce66e2df43a42eae22900389381fa6ac259210d1b144eee) |
 
 ### Private vault with a mock pool (16 Dec 2026)
 
@@ -139,13 +139,13 @@ The same vault run end to end against a mock pool and a mock proof registry: dep
 checkpoint, withdrawal request, second checkpoint and payout (500 test USDC paid out, 500
 shares burned).
 
-| Contract or transaction | Address or hash |
-|---|---|
-| PrivateCopyVault | [`0x1c4f18cc…481e`](https://sepolia.voyager.online/contract/0x1c4f18cc37b69cafa6e982f548bd5741e82d541d7dc2974eaa850cfc732481e) |
-| VaultAccount | [`0x6cd06952…71ff`](https://sepolia.voyager.online/contract/0x6cd0695296cf25757ae49d2ceadddedb4233dc33e4156336fcf4a1ed8b71ff) |
-| Mock privacy pool | [`0x7a4665b0…d1b`](https://sepolia.voyager.online/contract/0x7a4665b04361fee5f2320bfba7b59d9c2c00775e5ce8744bab71d6cbd748d1b) |
-| Deposit | [`0x71a53519…49f4`](https://sepolia.voyager.online/tx/0x71a5351941dc0d1ddbf56515a6059112db3ba49d608ef2bce31eaaac5e749f4) |
-| Withdrawal payout | [`0x3ff854ce…82a9`](https://sepolia.voyager.online/tx/0x3ff854ce8b5ae46e23f93c9a3831f771f582a90041fae75d5150b1c67a282a9) |
+| Contract or transaction | Address or hash                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| PrivateCopyVault        | [`0x1c4f18cc…481e`](https://sepolia.voyager.online/contract/0x1c4f18cc37b69cafa6e982f548bd5741e82d541d7dc2974eaa850cfc732481e) |
+| VaultAccount            | [`0x6cd06952…71ff`](https://sepolia.voyager.online/contract/0x6cd0695296cf25757ae49d2ceadddedb4233dc33e4156336fcf4a1ed8b71ff)  |
+| Mock privacy pool       | [`0x7a4665b0…d1b`](https://sepolia.voyager.online/contract/0x7a4665b04361fee5f2320bfba7b59d9c2c00775e5ce8744bab71d6cbd748d1b)  |
+| Deposit                 | [`0x71a53519…49f4`](https://sepolia.voyager.online/tx/0x71a5351941dc0d1ddbf56515a6059112db3ba49d608ef2bce31eaaac5e749f4)       |
+| Withdrawal payout       | [`0x3ff854ce…82a9`](https://sepolia.voyager.online/tx/0x3ff854ce8b5ae46e23f93c9a3831f771f582a90041fae75d5150b1c67a282a9)       |
 
 ### Public prototype
 
