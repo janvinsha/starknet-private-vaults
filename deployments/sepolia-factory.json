@@ -1,0 +1,27 @@
+{
+  "network": "sepolia",
+  "vault_factory": "0x008234be92881ff30731bb38979682ea5c3ccc126dc133df0acbd960f5d26f12",
+  "demo_vault": "0x0150e564c92c6250a50f3166778c1a7c9bada5ef8d0870f1036290c58e4a28e7",
+  "demo_vault_name": "Veilfund demo: ETH and STRK",
+  "demo_vault_leader": "sncast account vault-deployer",
+  "test_usdc": "0x05dc7b84fa81e7cd0c23e9289ef7f9a8e4c1f149643b26df33bec5a9ba78ba17",
+  "test_weth": "0x030eced5ff364d83d5d48b6df1a653e09e1c256a81adc3534a929b0a5394a455",
+  "test_strk": "0x022a34b1c06b054067c1b8102457c6636127a04b5ca6d569ab56f5d14ce553a2",
+  "price_oracle": "0x046de2ee3075fa6e0b992c47bda2a83b4e938904b42fb85303fec145260153e1",
+  "swap_adapter": "0x025779f0a9fdbc262ab917cf9a28029d74c7941ee5c7084b2a81849cfd25ebef",
+  "class_hashes": {
+    "CopyTradingVault": "0x01ea146d9672aa5ab3537f33a2f228bcea97878554657b02101c10ff5b49fac3",
+    "VaultFactory": "0x0659ef5d07abfa22ee9e3a669556a415c9ef433e4791f4db56163b7691a3a637",
+    "MockERC20": "0x03f73eb1110dc697fc2d878506878fcdeadec83c67c3aed0a6f1d9966b8b1053",
+    "MockPriceOracle": "0x07d5cf9d148b813eab112ae5f3d67bc809d14827a48f3d6fc00683de0038a1b3",
+    "MockSwapAdapter": "0x02637f9791ea22878b2b811345afa7f710f707f73fbcd349d72e7c08f60fbb9b"
+  },
+  "transactions": {
+    "declare_vault_factory": "0x07445f443ea073c97c06763082c2aa327b67cd6fc716e0ca1e63a00d25a296ec",
+    "deploy_tokens_oracle_adapter_factory": "0x017dc0bba62c44c2f68ff4b44fc343636832bc1b90144b68f39e29bc5ac26ef4",
+    "create_demo_vault": "0x072fbcd26a778bc6dee740e7ba874a8fe6014ca387678b3892a31efc0ba248ba",
+    "leader_stake": "0x02017a2f2aad9052f75b85f7ec523b610b234acf558e9f7a4d04a94971736515",
+    "leader_trade": "0x0145d4714d1a1fb646b6ba97bbaa57fb3fac52430b8c70673ae80316fabef30c"
+  },
+  "notes": "Tokens, oracle and swap adapter are mocks. The demo vault holds the leader's 1,000 test USDC stake and one 300 test USDC trade into test WETH. Vaults created through the factory are led by the wallet that creates them."
+}

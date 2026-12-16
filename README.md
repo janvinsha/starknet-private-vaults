@@ -96,9 +96,21 @@ npm ci
 npm run dev
 ```
 
-The private vault page (`/private`) opens the Sepolia vault below by default. Set
-`NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS` to use another one. Private deposits need a wallet that
-supports the STRK20 wallet API.
+For the Sepolia deployments below, `.env.local` is:
+
+```sh
+NEXT_PUBLIC_STARKNET_NETWORK=sepolia
+NEXT_PUBLIC_STARKNET_RPC_URL=https://starknet-sepolia.drpc.org
+NEXT_PUBLIC_VAULT_ADDRESS=0x0150e564c92c6250a50f3166778c1a7c9bada5ef8d0870f1036290c58e4a28e7
+NEXT_PUBLIC_TEST_FAUCET=true
+NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS=0x0641f2074cc843c5c39cec4db304dc99a8999cad9ea6ea7d3767685f6d3cfb9d
+NEXT_PUBLIC_VAULT_FACTORY_ADDRESS=0x008234be92881ff30731bb38979682ea5c3ccc126dc133df0acbd960f5d26f12
+```
+
+Explore (`/vaults`) lists every vault from the factory plus the private vault. Create (`/create`)
+opens a vault led by the connected wallet, and Lead (`/leader`) lists the vaults you lead. The
+private vault page (`/private`) opens the Sepolia private vault by default. Private deposits need
+a wallet that supports the STRK20 wallet API.
 
 ## Run the strategy server
 
@@ -152,13 +164,34 @@ shares burned).
 | Deposit                 | [`0x71a53519…49f4`](https://sepolia.voyager.online/tx/0x71a5351941dc0d1ddbf56515a6059112db3ba49d608ef2bce31eaaac5e749f4)       |
 | Withdrawal payout       | [`0x3ff854ce…82a9`](https://sepolia.voyager.online/tx/0x3ff854ce8b5ae46e23f93c9a3831f771f582a90041fae75d5150b1c67a282a9)       |
 
-### Vault factory
+### Vault factory (16 Dec 2026)
 
 `VaultFactory` lets any wallet open a public `CopyTradingVault` and lead it. The caller becomes
 the vault's leader and fee recipient, and the factory stays its owner with no admin functions, so
-the fees, slippage limit and token list can't change after creation. To deploy the factory with
-test tokens and open a demo vault, run `node deploy.mjs <sncast account>` from the
-`vault-deploy-v5` bundle. It prints the `NEXT_PUBLIC_VAULT_FACTORY_ADDRESS` for the frontend.
+the fees, slippage limit and token list can't change after creation. The demo vault "Veilfund
+demo: ETH and STRK" was opened by the deploying account, which staked 1,000 test USDC and made
+one trade. Also in [deployments/sepolia-factory.json](deployments/sepolia-factory.json).
+
+| Contract                      | Address                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| VaultFactory                  | [`0x008234be…6f12`](https://sepolia.voyager.online/contract/0x008234be92881ff30731bb38979682ea5c3ccc126dc133df0acbd960f5d26f12) |
+| Demo vault (CopyTradingVault) | [`0x0150e564…28e7`](https://sepolia.voyager.online/contract/0x0150e564c92c6250a50f3166778c1a7c9bada5ef8d0870f1036290c58e4a28e7) |
+| Test USDC (mock)              | [`0x05dc7b84…ba17`](https://sepolia.voyager.online/contract/0x05dc7b84fa81e7cd0c23e9289ef7f9a8e4c1f149643b26df33bec5a9ba78ba17) |
+| Test WETH (mock)              | [`0x030eced5…a455`](https://sepolia.voyager.online/contract/0x030eced5ff364d83d5d48b6df1a653e09e1c256a81adc3534a929b0a5394a455) |
+| Test STRK (mock)              | [`0x022a34b1…53a2`](https://sepolia.voyager.online/contract/0x022a34b1c06b054067c1b8102457c6636127a04b5ca6d569ab56f5d14ce553a2) |
+| Price oracle (mock)           | [`0x046de2ee…53e1`](https://sepolia.voyager.online/contract/0x046de2ee3075fa6e0b992c47bda2a83b4e938904b42fb85303fec145260153e1) |
+| Swap adapter (mock)           | [`0x025779f0…ebef`](https://sepolia.voyager.online/contract/0x025779f0a9fdbc262ab917cf9a28029d74c7941ee5c7084b2a81849cfd25ebef) |
+
+| Transaction                                | Hash                                                                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Declare VaultFactory                       | [`0x07445f44…96ec`](https://sepolia.voyager.online/tx/0x07445f443ea073c97c06763082c2aa327b67cd6fc716e0ca1e63a00d25a296ec) |
+| Deploy tokens, oracle, adapter and factory | [`0x017dc0bb…6ef4`](https://sepolia.voyager.online/tx/0x017dc0bba62c44c2f68ff4b44fc343636832bc1b90144b68f39e29bc5ac26ef4) |
+| Create the demo vault                      | [`0x072fbcd2…48ba`](https://sepolia.voyager.online/tx/0x072fbcd26a778bc6dee740e7ba874a8fe6014ca387678b3892a31efc0ba248ba) |
+| Leader stake of 1,000 tUSDC                | [`0x02017a2f…6515`](https://sepolia.voyager.online/tx/0x02017a2f2aad9052f75b85f7ec523b610b234acf558e9f7a4d04a94971736515) |
+| Leader trade into tWETH                    | [`0x0145d471…f30c`](https://sepolia.voyager.online/tx/0x0145d4714d1a1fb646b6ba97bbaa57fb3fac52430b8c70673ae80316fabef30c) |
+
+To deploy your own factory with test tokens and a demo vault, run `node deploy.mjs <sncast
+account>` from the `vault-deploy-v5` bundle.
 
 Private vaults are still deployed one at a time: each needs its own trading keys and pool
 registration, and its share price needs prover access.

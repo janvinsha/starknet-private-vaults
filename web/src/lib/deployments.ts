@@ -13,7 +13,7 @@ export function privateVaultAddress(network: NetworkName, configured?: string): 
 
 /** The VaultFactory deployed on each network, from deployments/sepolia-factory.json. */
 export const FACTORY_DEPLOYMENTS: Record<NetworkName, string | undefined> = {
-  sepolia: undefined,
+  sepolia: "0x008234be92881ff30731bb38979682ea5c3ccc126dc133df0acbd960f5d26f12",
   mainnet: undefined,
 };
 
