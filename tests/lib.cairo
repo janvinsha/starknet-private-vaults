@@ -2,6 +2,7 @@ mod private_utils;
 mod test_admin;
 mod test_anonymizer;
 mod test_deposit;
+mod test_factory;
 mod test_fees;
 mod test_math;
 mod test_nav_reporter;

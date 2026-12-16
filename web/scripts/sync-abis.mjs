@@ -37,6 +37,12 @@ const targets = [
       item.type === "struct" ||
       (item.type === "interface" && item.name === "private_vaults::interfaces::price_oracle::IPriceOracle"),
   },
+  {
+    file: "private_vaults_VaultFactory.contract_class.json",
+    exportName: "VAULT_FACTORY_ABI",
+    output: "vault-factory.ts",
+    pick: (item) => item.type !== "event" && item.type !== "constructor",
+  },
 ];
 
 for (const { file, exportName, output, pick } of targets) {

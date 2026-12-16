@@ -16,6 +16,7 @@ pub const FEE_TOO_HIGH: felt252 = 'Vault: fee too high';
 pub const SLIPPAGE_TOO_HIGH: felt252 = 'Vault: slippage bps too high';
 pub const INSUFFICIENT_OUTPUT: felt252 = 'Vault: insufficient output';
 pub const APPROVE_FAILED: felt252 = 'Vault: approve failed';
+pub const BAD_NAME: felt252 = 'Factory: bad name or symbol';
 
 // Private vault.
 pub const NOT_GUARDIAN: felt252 = 'Vault: caller is not guardian';

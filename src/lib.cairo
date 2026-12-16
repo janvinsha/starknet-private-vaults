@@ -21,3 +21,4 @@ pub mod strk20;
 pub mod types;
 pub mod vault;
 pub mod vault_account;
+pub mod vault_factory;

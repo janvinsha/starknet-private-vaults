@@ -6,3 +6,4 @@ pub mod private_vault;
 pub mod swap_adapter;
 pub mod vault;
 pub mod vault_account;
+pub mod vault_factory;
