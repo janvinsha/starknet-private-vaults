@@ -10,9 +10,10 @@ import { contractUrl } from "@/lib/explorer";
 import { shortAddress } from "@/lib/format";
 
 const LINKS = [
-  { href: "/", label: "Invest" },
-  { href: "/leader", label: "Trade" },
-  { href: "/private", label: "Private" },
+  { href: "/", label: "Overview" },
+  { href: "/private", label: "Vault" },
+  { href: "/leader", label: "Leader" },
+  { href: "/prototype", label: "Public demo" },
 ];
 
 export function Header() {
