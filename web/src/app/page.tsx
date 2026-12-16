@@ -11,8 +11,8 @@ import { STRK20_CONTRACTS } from "@/lib/strk20";
 
 const STEPS = [
   {
-    title: "Deposit once",
-    body: "You put tokens into the vault and get shares back. If you deposit from your private balance in the pool, the deposit isn't linked to your public wallet.",
+    title: "Pick a vault and deposit",
+    body: "Anyone can open a vault and lead it. You compare them by leader, fees, the leader's own stake and track record, then deposit once and get shares back.",
   },
   {
     title: "The leader trades privately",
@@ -53,14 +53,14 @@ export default function HomePage() {
             Copy a good trader without showing the world your trades.
           </h1>
           <p className="text-ink-2 mt-5 max-w-xl text-base leading-relaxed">
-            Veilfund is a private copy-trading vault on Starknet. You deposit once and follow a leader&apos;s
-            strategy. The holdings and trades stay hidden in Starknet&apos;s STRK20 privacy pool, and the
-            share price is backed by a proof.
+            Veilfund is copy-trading vaults on Starknet. Any trader can open a vault and lead it, and you pick
+            the one you want to follow. In private vaults the holdings and trades stay hidden in
+            Starknet&apos;s STRK20 privacy pool, and the share price is backed by a proof.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <ButtonLink href="/private">Open the vault</ButtonLink>
-            <ButtonLink href="/leader" variant="secondary">
-              Leader page
+            <ButtonLink href="/vaults">Explore vaults</ButtonLink>
+            <ButtonLink href="/create" variant="secondary">
+              Create a vault
             </ButtonLink>
           </div>
         </div>
@@ -113,13 +113,24 @@ export default function HomePage() {
 
       <Section eyebrow="Where it stands" title="Here's what works today and what's still mocked.">
         <ul className="border-line bg-surface divide-line divide-y rounded-[3px] border">
+          {config.factoryAddress ? (
+            <StatusRow tag="Live" tone="live">
+              Anyone can open a public vault from the factory and lead it. Followers compare and join vaults
+              from Explore.
+            </StatusRow>
+          ) : (
+            <StatusRow tag="Waiting" tone="waiting">
+              The vault factory that lets anyone open and lead a vault is built and tested, and goes live on
+              Sepolia next.
+            </StatusRow>
+          )}
           <StatusRow tag="Live" tone="live">
-            The vault is deployed on Sepolia against the real STRK20 pool. Deposit, snapshot and the vault
-            terms all work on chain.
+            The private vault is deployed on Sepolia against the real STRK20 pool. Deposit, snapshot and the
+            vault terms all work on chain.
           </StatusRow>
           <StatusRow tag="Waiting" tone="waiting">
             Share price proofs need access to Starknet&apos;s prover. Until the first proven price lands, new
-            deposits stay off.
+            deposits into the private vault stay off. Private vaults are deployed one at a time until then.
           </StatusRow>
           <StatusRow tag="Mocked" tone="mocked">
             On testnet the swaps and token prices are mocks. A real DEX adapter and live Pragma prices are
@@ -130,16 +141,16 @@ export default function HomePage() {
 
       <section className="border-line bg-ink mt-16 flex flex-col items-start justify-between gap-6 rounded-[3px] border p-8 text-white sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-xl font-semibold">Take a look at the vault.</h2>
+          <h2 className="text-xl font-semibold">Find a vault to follow.</h2>
           <p className="mt-1 text-white/70">
-            Connect a Starknet wallet on Sepolia to see the pool, the terms and the track record.
+            Connect a Starknet wallet on Sepolia to compare leaders, their terms and their track record.
           </p>
         </div>
         <Link
-          href="/private"
+          href="/vaults"
           className="text-ink hover:bg-paper inline-flex h-10 shrink-0 items-center rounded-[3px] bg-white px-4 font-medium transition-colors"
         >
-          Open the vault
+          Explore vaults
         </Link>
       </section>
     </div>

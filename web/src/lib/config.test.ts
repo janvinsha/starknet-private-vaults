@@ -25,6 +25,24 @@ describe("readConfig", () => {
     if (!result.ok) expect(result.problems).toHaveLength(3);
   });
 
+  it("reads an optional factory address", () => {
+    const result = readConfig({
+      NEXT_PUBLIC_STARKNET_RPC_URL: "https://rpc.example",
+      NEXT_PUBLIC_VAULT_ADDRESS: VAULT,
+      NEXT_PUBLIC_VAULT_FACTORY_ADDRESS: "0x0456",
+    });
+    expect(result.ok && result.config.factoryAddress && BigInt(result.config.factoryAddress)).toBe(0x456n);
+  });
+
+  it("rejects a malformed factory address", () => {
+    const result = readConfig({
+      NEXT_PUBLIC_STARKNET_RPC_URL: "https://rpc.example",
+      NEXT_PUBLIC_VAULT_ADDRESS: VAULT,
+      NEXT_PUBLIC_VAULT_FACTORY_ADDRESS: "not-an-address",
+    });
+    expect(result.ok).toBe(false);
+  });
+
   it("rejects the zero address", () => {
     const result = readConfig({
       NEXT_PUBLIC_STARKNET_RPC_URL: "https://rpc.example",

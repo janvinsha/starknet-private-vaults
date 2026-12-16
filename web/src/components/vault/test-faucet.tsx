@@ -1,6 +1,6 @@
 "use client";
 
-import { useApp } from "@/components/providers";
+import { useApp, useVaultClient } from "@/components/providers";
 import { useReadyToTransact } from "@/components/network-guard";
 import { TransactionStatus } from "@/components/transaction-status";
 import { Button } from "@/components/ui";
@@ -12,7 +12,8 @@ const FAUCET_WHOLE_UNITS = 1_000n;
 
 /** Mints test units of the vault's mock base asset to the connected wallet. */
 export function TestFaucet({ vault }: { vault: VaultOverview }) {
-  const { config, vault: client } = useApp();
+  const { config } = useApp();
+  const client = useVaultClient();
   const { address } = useWallet();
   const ready = useReadyToTransact();
   const tx = useTransaction();

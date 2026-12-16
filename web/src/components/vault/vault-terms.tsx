@@ -5,12 +5,13 @@ import type { ReactNode } from "react";
 import { useApp } from "@/components/providers";
 import { Card } from "@/components/ui";
 import { contractUrl } from "@/lib/explorer";
-import { formatBps, shortAddress } from "@/lib/format";
+import { formatBps, formatUnits, shortAddress } from "@/lib/format";
 import type { VaultOverview } from "@/lib/vault-client";
+import { sharesValue } from "@/lib/vault-math";
 
 /** Fees, trading limits and the accounts that control the vault. */
 export function VaultTerms({ vault }: { vault: VaultOverview }) {
-  const { config } = useApp();
+  const { config, factory } = useApp();
   const link = (address: string) => (
     <a
       href={contractUrl(config.network, address)}
@@ -28,6 +29,19 @@ export function VaultTerms({ vault }: { vault: VaultOverview }) {
     ["Management fee", `${formatBps(vault.fees.managementFeeBps)} a year`],
     ["Max slippage per trade", `${formatBps(vault.maxSlippageBps)} vs oracle`],
     ["Leader", link(vault.leader)],
+    [
+      "Leader's own stake",
+      `${formatUnits(sharesValue(vault.leaderShares, vault.totalAssets, vault.totalSupply), vault.asset.decimals, 2)} ${vault.asset.symbol}`,
+    ],
+    ["Fees go to", vault.treasury === vault.leader ? <>the leader</> : link(vault.treasury)],
+    [
+      "Who can change these terms",
+      factory && vault.owner === factory.address ? (
+        <>No one, they were fixed at creation</>
+      ) : (
+        link(vault.owner)
+      ),
+    ],
     ["Price oracle", link(vault.priceOracle)],
   ];
 

@@ -1,5 +1,7 @@
 import { constants, validateAndParseAddress } from "starknet";
 
+import { factoryAddressFor } from "./deployments";
+
 export type NetworkName = "sepolia" | "mainnet";
 
 const CHAIN_IDS: Record<NetworkName, constants.StarknetChainId> = {
@@ -12,6 +14,8 @@ export type AppConfig = {
   chainId: constants.StarknetChainId;
   rpcUrl: string;
   vaultAddress: string;
+  /** VaultFactory that lets any wallet open and lead a vault. Null hides the explorer's list. */
+  factoryAddress: string | null;
   /** Shows a button that mints test units of the base asset. Only for mock tokens on testnet. */
   testFaucet: boolean;
 };
@@ -28,6 +32,7 @@ export function readConfig(
     NEXT_PUBLIC_STARKNET_RPC_URL: process.env.NEXT_PUBLIC_STARKNET_RPC_URL,
     NEXT_PUBLIC_VAULT_ADDRESS: process.env.NEXT_PUBLIC_VAULT_ADDRESS,
     NEXT_PUBLIC_TEST_FAUCET: process.env.NEXT_PUBLIC_TEST_FAUCET,
+    NEXT_PUBLIC_VAULT_FACTORY_ADDRESS: process.env.NEXT_PUBLIC_VAULT_FACTORY_ADDRESS,
   },
 ): ConfigResult {
   const problems: string[] = [];
@@ -50,6 +55,17 @@ export function readConfig(
     problems.push("NEXT_PUBLIC_VAULT_ADDRESS must be the deployed vault's address.");
   }
 
+  const factoryText = env.NEXT_PUBLIC_VAULT_FACTORY_ADDRESS?.trim() ?? "";
+  let factoryAddress: string | null = null;
+  if (factoryText) {
+    try {
+      factoryAddress = validateAndParseAddress(factoryText);
+      if (BigInt(factoryAddress) === 0n) throw new Error("zero");
+    } catch {
+      problems.push("NEXT_PUBLIC_VAULT_FACTORY_ADDRESS must be the deployed factory's address, or empty.");
+    }
+  }
+
   const testFaucet = env.NEXT_PUBLIC_TEST_FAUCET?.trim().toLowerCase() === "true";
   if (testFaucet && network === "mainnet") {
     problems.push("NEXT_PUBLIC_TEST_FAUCET only works on sepolia.");
@@ -57,5 +73,15 @@ export function readConfig(
 
   if (problems.length > 0) return { ok: false, problems };
   const name = network as NetworkName;
-  return { ok: true, config: { network: name, chainId: CHAIN_IDS[name], rpcUrl, vaultAddress, testFaucet } };
+  return {
+    ok: true,
+    config: {
+      network: name,
+      chainId: CHAIN_IDS[name],
+      rpcUrl,
+      vaultAddress,
+      factoryAddress: factoryAddress ?? factoryAddressFor(name),
+      testFaucet,
+    },
+  };
 }

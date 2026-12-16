@@ -5,6 +5,10 @@ everyone shares the result, but the vault's holdings and trades stay private ins
 STRK20 privacy pool. Depositors still get a track record they can check, because every
 share-price update must come with a proof of the vault's value (NAV) that the chain verifies.
 
+Any wallet can open a vault and lead it. A `VaultFactory` deploys a vault with the leader's own
+fees and trading limit, which are fixed from then on. Followers compare vaults in the app's
+explorer by leader, fees, the leader's own stake and proven track record, then join one.
+
 > Status: running on Starknet Sepolia against the live STRK20 privacy pool. The contracts are
 > unaudited and not ready for real funds.
 
@@ -51,7 +55,8 @@ src/
   nav_reporter.cairo    NavReporter: computes NAV from the pool's storage inside the virtual OS
   strk20/               STRK20 pool views, note and nullifier hashes, proof facts
   oracles/              Pragma price adapter
-  vault.cairo           CopyTradingVault: the earlier public prototype
+  vault.cairo           CopyTradingVault: the public vault each leader opens from the factory
+  vault_factory.cairo   VaultFactory: any wallet creates a vault and becomes its leader
   mocks/                Test token, price oracle, swap venue and privacy pool
 tests/                  snforge tests
 server/                 Strategy server (guardian): trade checks, withdrawals, NAV inputs
@@ -147,6 +152,17 @@ shares burned).
 | Deposit                 | [`0x71a53519…49f4`](https://sepolia.voyager.online/tx/0x71a5351941dc0d1ddbf56515a6059112db3ba49d608ef2bce31eaaac5e749f4)       |
 | Withdrawal payout       | [`0x3ff854ce…82a9`](https://sepolia.voyager.online/tx/0x3ff854ce8b5ae46e23f93c9a3831f771f582a90041fae75d5150b1c67a282a9)       |
 
+### Vault factory
+
+`VaultFactory` lets any wallet open a public `CopyTradingVault` and lead it. The caller becomes
+the vault's leader and fee recipient, and the factory stays its owner with no admin functions, so
+the fees, slippage limit and token list can't change after creation. To deploy the factory with
+test tokens and open a demo vault, run `node deploy.mjs <sncast account>` from the
+`vault-deploy-v5` bundle. It prints the `NEXT_PUBLIC_VAULT_FACTORY_ADDRESS` for the frontend.
+
+Private vaults are still deployed one at a time: each needs its own trading keys and pool
+registration, and its share price needs prover access.
+
 ### Public prototype
 
 The first, fully public `CopyTradingVault` with mock tokens, oracle and swap venue:
@@ -181,7 +197,8 @@ venue.
 ## Roadmap
 
 1. Proven NAV checkpoints on Sepolia once prover access is in place.
-2. A real swap venue adapter (AVNU or Ekubo) and live Pragma prices.
-3. Note discovery in the server, and stronger protection for the guardian key.
-4. Viewing keys for depositors and auditors, without making positions public.
-5. Audit, then a capped mainnet beta.
+2. Private vaults from the factory, with per-leader trading keys and guardian onboarding.
+3. A real swap venue adapter (AVNU or Ekubo) and live Pragma prices.
+4. Note discovery in the server, and stronger protection for the guardian key.
+5. Viewing keys for depositors and auditors, without making positions public.
+6. Audit, then a capped mainnet beta.

@@ -17,12 +17,12 @@ export function VaultTitle({ vault }: { vault: VaultOverview }) {
       <p className="text-ink-2 mt-0.5 font-mono text-xs break-words">
         {vault.symbol} ·{" "}
         <a
-          href={contractUrl(config.network, config.vaultAddress)}
+          href={contractUrl(config.network, vault.address)}
           target="_blank"
           rel="noreferrer"
           className="hover:text-ink hover:underline"
         >
-          {shortAddress(config.vaultAddress)}
+          {shortAddress(vault.address)}
         </a>{" "}
         · {vault.paused ? <span className="text-amber-700">deposits paused</span> : "open"}
       </p>

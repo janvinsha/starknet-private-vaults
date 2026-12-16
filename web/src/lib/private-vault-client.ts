@@ -1,4 +1,4 @@
-import { hash, num, type Call, type ProviderInterface } from "starknet";
+import { byteArray, hash, num, type Call, type ProviderInterface } from "starknet";
 
 /** Reads and call-building for one deployed PrivateCopyVault. */
 
@@ -65,7 +65,40 @@ export class FeltReader {
   bool(): boolean {
     return this.felt() !== 0n;
   }
+
+  /** A Cairo ByteArray: full 31-byte words, then the pending word and its length. */
+  text(): string {
+    const count = Number(this.felt());
+    const data = Array.from({ length: count }, () => num.toHex(this.felt()));
+    const pending_word = num.toHex(this.felt());
+    const pending_word_len = Number(this.felt());
+    return byteArray.stringFromByteArray({ data, pending_word, pending_word_len });
+  }
 }
+
+/** Decodes a Cairo short string felt, like an older ERC20's symbol. */
+export function decodeShortString(felt: string): string {
+  let hexText = BigInt(felt).toString(16);
+  if (hexText.length % 2) hexText = `0${hexText}`;
+  const bytes = Uint8Array.from(hexText.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+  return new TextDecoder().decode(bytes.filter((b) => b !== 0));
+}
+
+/** What the explorer shows for the private vault. Fees are the same three as the public vault. */
+export type PrivateVaultSummary = {
+  address: string;
+  name: string;
+  symbol: string;
+  shareDecimals: number;
+  leader: string;
+  asset: { address: string; symbol: string; decimals: number };
+  fees: { entryFeeBps: number; exitFeeBps: number; managementFeeBps: number };
+  totalAssets: bigint;
+  totalSupply: bigint;
+  leaderLockedShares: bigint;
+  record: TrackRecord;
+  flags: VaultFlags;
+};
 
 export function readCheckpoint(r: FeltReader): Checkpoint {
   return {
@@ -141,6 +174,57 @@ export class PrivateVaultClient {
     const address = (await this.call("asset")).hex();
     const result = await this.provider.callContract({ contractAddress: address, entrypoint: "decimals" });
     return { address, decimals: Number(new FeltReader(result).felt()) };
+  }
+
+  async summary(): Promise<PrivateVaultSummary> {
+    const [
+      name,
+      symbol,
+      shareDecimals,
+      leader,
+      fees,
+      totalAssets,
+      totalSupply,
+      locked,
+      record,
+      flags,
+      asset,
+    ] = await Promise.all([
+      this.call("name").then((r) => r.text()),
+      this.call("symbol").then((r) => r.text()),
+      this.call("decimals").then((r) => Number(r.felt())),
+      this.call("leader").then((r) => r.hex()),
+      this.call("fee_config").then((r) => ({
+        entryFeeBps: Number(r.felt()),
+        exitFeeBps: Number(r.felt()),
+        managementFeeBps: Number(r.felt()),
+      })),
+      this.call("total_assets").then((r) => r.u256()),
+      this.call("total_supply").then((r) => r.u256()),
+      this.call("leader_locked_shares").then((r) => r.u256()),
+      this.trackRecord(),
+      this.flags(),
+      this.asset(),
+    ]);
+    const symbolOfAsset = await this.provider
+      .callContract({ contractAddress: asset.address, entrypoint: "symbol" })
+      // Old ERC20s return a short string felt; newer ones return a ByteArray.
+      .then((r) => (r.length === 1 ? decodeShortString(r[0]!) : new FeltReader(r).text()))
+      .catch(() => "");
+    return {
+      address: num.toHex64(this.address),
+      name,
+      symbol,
+      shareDecimals,
+      leader,
+      asset: { ...asset, symbol: symbolOfAsset },
+      fees,
+      totalAssets,
+      totalSupply,
+      leaderLockedShares: locked,
+      record,
+      flags,
+    };
   }
 
   async trackRecord(): Promise<TrackRecord> {

@@ -28,6 +28,8 @@ export type VaultOverview = {
   asset: TokenInfo;
   leader: string;
   owner: string;
+  /** Where entry, exit and management fees go. */
+  treasury: string;
   priceOracle: string;
   fees: FeeConfig;
   maxSlippageBps: number;
@@ -35,7 +37,12 @@ export type VaultOverview = {
   totalAssets: bigint;
   totalSupply: bigint;
   holdings: Holding[];
+  /** Shares the leader holds in their own vault: their money at stake beside followers'. */
+  leaderShares: bigint;
 };
+
+/** What the explorer needs for one vault, without pricing every holding. */
+export type VaultSummary = Omit<VaultOverview, "holdings" | "owner" | "treasury" | "priceOracle">;
 
 export type UserPosition = { shares: bigint; assetBalance: bigint; assetAllowance: bigint };
 
@@ -108,11 +115,13 @@ export class VaultClient {
         v.max_slippage_bps(),
         v.tracked_tokens(),
       ]);
-    const [paused, totalAssets, totalSupply, asset] = await Promise.all([
+    const [paused, totalAssets, totalSupply, asset, leaderShares, treasury] = await Promise.all([
       v.is_paused(),
       v.total_assets(),
       v.total_supply(),
       this.token(toAddress(assetAddress)),
+      v.balance_of(leader),
+      v.treasury(),
     ]);
 
     const oracleContract = new Contract({
@@ -145,6 +154,7 @@ export class VaultClient {
       asset,
       leader: toAddress(leader),
       owner: toAddress(owner),
+      treasury: toAddress(treasury),
       priceOracle: toAddress(oracle),
       fees: {
         entryFeeBps: Number(fees.entry_fee_bps),
@@ -156,6 +166,46 @@ export class VaultClient {
       totalAssets: toBigInt(totalAssets),
       totalSupply: toBigInt(totalSupply),
       holdings,
+      leaderShares: toBigInt(leaderShares),
+    };
+  }
+
+  async summary(): Promise<VaultSummary> {
+    const v = this.vault;
+    const [name, symbol, decimals, assetAddress, leader, fees, slippage, paused, totalAssets, totalSupply] =
+      await Promise.all([
+        v.name(),
+        v.symbol(),
+        v.decimals(),
+        v.asset(),
+        v.leader(),
+        v.fee_config(),
+        v.max_slippage_bps(),
+        v.is_paused(),
+        v.total_assets(),
+        v.total_supply(),
+      ]);
+    const [asset, leaderShares] = await Promise.all([
+      this.token(toAddress(assetAddress)),
+      v.balance_of(leader),
+    ]);
+    return {
+      address: this.address,
+      name: String(name),
+      symbol: String(symbol),
+      shareDecimals: Number(decimals),
+      asset,
+      leader: toAddress(leader),
+      fees: {
+        entryFeeBps: Number(fees.entry_fee_bps),
+        exitFeeBps: Number(fees.exit_fee_bps),
+        managementFeeBps: Number(fees.management_fee_bps),
+      },
+      maxSlippageBps: Number(slippage),
+      paused: Boolean(paused),
+      totalAssets: toBigInt(totalAssets),
+      totalSupply: toBigInt(totalSupply),
+      leaderShares: toBigInt(leaderShares),
     };
   }
 

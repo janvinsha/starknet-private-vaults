@@ -1,5 +1,7 @@
+import { byteArray } from "starknet";
 import { describe, expect, it } from "vitest";
 import {
+  decodeShortString,
   FeltReader,
   PrivateVaultClient,
   readCheckpoint,
@@ -110,5 +112,25 @@ describe("STRK20", () => {
     expect(BigInt(STRK20_CONTRACTS.sepolia.pool)).toBe(
       0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91n,
     );
+  });
+});
+
+describe("decodeShortString", () => {
+  it("reads a short string felt", () => {
+    expect(decodeShortString("0x7455534443")).toBe("tUSDC");
+  });
+});
+
+describe("FeltReader.text", () => {
+  it("reads a ByteArray longer than one word", () => {
+    const long = "Private Copy Vault USDC, the first one";
+    const encoded = byteArray.byteArrayFromString(long);
+    const felts = [
+      String(encoded.data.length),
+      ...encoded.data.map(String),
+      String(encoded.pending_word),
+      String(encoded.pending_word_len),
+    ];
+    expect(new FeltReader(felts).text()).toBe(long);
   });
 });

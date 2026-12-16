@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useReadyToTransact } from "@/components/network-guard";
-import { useApp } from "@/components/providers";
+import { useVaultClient } from "@/components/providers";
 import { TransactionStatus } from "@/components/transaction-status";
 import { AmountInput, Button } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
@@ -19,7 +19,7 @@ import { withSlippage } from "@/lib/vault-math";
 const DEPOSIT_TOLERANCE_BPS = 50;
 
 export function DepositForm({ vault }: { vault: VaultOverview }) {
-  const { vault: client } = useApp();
+  const client = useVaultClient();
   const { address } = useWallet();
   const ready = useReadyToTransact();
   const position = usePosition();

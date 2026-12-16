@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import { NetworkGuard } from "@/components/network-guard";
-import { useApp } from "@/components/providers";
+import { useApp, useVaultClient } from "@/components/providers";
 import { Notice } from "@/components/ui";
 import { useVaultOverview } from "@/hooks/use-vault";
 import { describeError } from "@/lib/errors";
@@ -13,12 +13,13 @@ import type { VaultOverview } from "@/lib/vault-client";
 /** Loads the vault once and renders its children with the result. */
 export function VaultGate({ children }: { children: (vault: VaultOverview) => ReactNode }) {
   const { config } = useApp();
+  const client = useVaultClient();
   const overview = useVaultOverview();
 
   if (overview.isPending) {
     return (
       <p className="text-muted font-mono text-xs">
-        Reading vault {shortAddress(config.vaultAddress)} on Starknet {config.network}…
+        Reading vault {shortAddress(client.address)} on Starknet {config.network}…
       </p>
     );
   }

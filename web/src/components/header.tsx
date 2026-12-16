@@ -2,28 +2,32 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { LogoMark } from "@/components/logo";
 import { useApp } from "@/components/providers";
 import { ConnectButton } from "@/components/wallet/connect-button";
+import { privateVaultAddress } from "@/lib/deployments";
 import { contractUrl } from "@/lib/explorer";
 import { shortAddress } from "@/lib/format";
 
 const LINKS = [
   { href: "/", label: "Overview" },
-  { href: "/private", label: "Vault" },
-  { href: "/leader", label: "Leader" },
-  { href: "/prototype", label: "Public demo" },
+  { href: "/vaults", label: "Explore" },
+  { href: "/create", label: "Create" },
+  { href: "/leader", label: "Lead" },
+  { href: "/private", label: "Private vault" },
 ];
 
 export function Header() {
   const pathname = usePathname();
   const { config } = useApp();
+  // The factory once it's live, otherwise the private vault: the contracts this app is built on.
+  const headline =
+    config.factoryAddress ||
+    privateVaultAddress(config.network, process.env.NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS) ||
+    config.vaultAddress;
   const [open, setOpen] = useState(false);
-
-  // Close the mobile menu after moving to another page.
-  useEffect(() => setOpen(false), [pathname]);
 
   return (
     <header className="border-line bg-surface border-b">
@@ -34,7 +38,7 @@ export function Header() {
         </Link>
         <nav className="-mb-px hidden h-12 gap-6 md:flex">
           {LINKS.map((link) => {
-            const active = pathname === link.href;
+            const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
             return (
               <Link
                 key={link.href}
@@ -53,12 +57,12 @@ export function Header() {
         </nav>
         <div className="ml-auto flex items-center gap-3 md:gap-5">
           <a
-            href={contractUrl(config.network, config.vaultAddress)}
+            href={contractUrl(config.network, headline)}
             target="_blank"
             rel="noreferrer"
             className="text-ink-2 hover:text-ink hidden font-mono text-xs lg:inline"
           >
-            {config.network} · {shortAddress(config.vaultAddress)}
+            {config.network} · {shortAddress(headline)}
           </a>
           <ConnectButton />
           <button
@@ -93,10 +97,11 @@ export function Header() {
         <nav id="mobile-nav" className="border-line border-t md:hidden">
           <ul className="mx-auto max-w-6xl px-2 py-2">
             {LINKS.map((link) => {
-              const active = pathname === link.href;
+              const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
               return (
                 <li key={link.href}>
                   <Link
+                    onClick={() => setOpen(false)}
                     href={link.href}
                     aria-current={active ? "page" : undefined}
                     className={`flex h-11 items-center rounded-[3px] px-3 text-[15px] ${

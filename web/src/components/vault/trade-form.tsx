@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useReadyToTransact } from "@/components/network-guard";
-import { useApp } from "@/components/providers";
+import { useVaultClient } from "@/components/providers";
 import { TransactionStatus } from "@/components/transaction-status";
 import { AmountInput, Button, fieldLabel, Notice } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
@@ -17,7 +17,7 @@ import { withSlippage } from "@/lib/vault-math";
 const TOLERANCE_PRESETS_BPS = [10, 50, 100];
 
 export function TradeForm({ vault }: { vault: VaultOverview }) {
-  const { vault: client } = useApp();
+  const client = useVaultClient();
   const { address } = useWallet();
   const ready = useReadyToTransact();
   const tx = useTransaction();
