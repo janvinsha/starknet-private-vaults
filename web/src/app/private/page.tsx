@@ -7,6 +7,7 @@ import { useApp } from "@/components/providers";
 import { Amount, Button, Card, Notice, fieldLabel } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { useTransaction } from "@/hooks/use-transaction";
+import { privateVaultAddress } from "@/lib/deployments";
 import { formatBps, formatUnits, parseUnits } from "@/lib/format";
 import { PrivateVaultClient, returnBps } from "@/lib/private-vault-client";
 import {
@@ -20,13 +21,13 @@ import {
   supportsStrk20,
 } from "@/lib/strk20";
 
-const PRIVATE_VAULT = process.env.NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS ?? "";
-
 export default function PrivateVaultPage() {
-  if (!PRIVATE_VAULT) {
+  const { config } = useApp();
+  const address = privateVaultAddress(config.network, process.env.NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS);
+  if (!address) {
     return <Notice tone="warning">Set NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS to show the private vault.</Notice>;
   }
-  return <PrivateVault address={PRIVATE_VAULT} />;
+  return <PrivateVault address={address} />;
 }
 
 function PrivateVault({ address }: { address: string }) {

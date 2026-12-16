@@ -112,6 +112,7 @@ timelocked config and deposit caps.
 It targets the live STRK20 pool (Sepolia `0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91`).
 Still to arrange with Starknet: prover access for the NAV reporter, screening for the
 anonymizer, and indexer access for note discovery. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The Sepolia deployment on the real pool is in [deployments/sepolia-private.json](deployments/sepolia-private.json).
 
 ## Roadmap
 

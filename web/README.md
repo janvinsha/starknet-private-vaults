@@ -21,12 +21,13 @@ npm install
 npm run dev
 ```
 
-| Variable                       | Purpose                                                           |
-| ------------------------------ | ----------------------------------------------------------------- |
-| `NEXT_PUBLIC_STARKNET_RPC_URL` | Starknet RPC endpoint (spec 0.9 or later) for the vault's network |
-| `NEXT_PUBLIC_STARKNET_NETWORK` | `sepolia` or `mainnet`; the app asks the wallet to match it       |
-| `NEXT_PUBLIC_VAULT_ADDRESS`    | Vault address from `deployments/sepolia.json`                     |
-| `NEXT_PUBLIC_TEST_FAUCET`      | `true` shows a button that mints mock USDC on Sepolia for demos   |
+| Variable                            | Purpose                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_STARKNET_RPC_URL`      | Starknet RPC endpoint (spec 0.9 or later) for the vault's network        |
+| `NEXT_PUBLIC_STARKNET_NETWORK`      | `sepolia` or `mainnet`; the app asks the wallet to match it              |
+| `NEXT_PUBLIC_VAULT_ADDRESS`         | Vault address from `deployments/sepolia.json`                            |
+| `NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS` | Private vault; defaults to `deployments/sepolia-private.json` on Sepolia |
+| `NEXT_PUBLIC_TEST_FAUCET`           | `true` shows a button that mints mock USDC on Sepolia for demos          |
 
 ## Layout
 
