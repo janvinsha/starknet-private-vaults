@@ -10,8 +10,21 @@ import { describeError } from "@/lib/errors";
 import { shortAddress } from "@/lib/format";
 import type { VaultOverview } from "@/lib/vault-client";
 
-/** Loads the vault once and renders its children with the result. */
+/** Loads the public vault once and renders its children with the result. */
 export function VaultGate({ children }: { children: (vault: VaultOverview) => ReactNode }) {
+  const { config } = useApp();
+  if (!config.publicVault) {
+    return (
+      <Notice tone="warning">
+        No public vault is set. Put its address in NEXT_PUBLIC_VAULT_ADDRESS to use this page. The private
+        vault is on the home page.
+      </Notice>
+    );
+  }
+  return <LoadedVault>{children}</LoadedVault>;
+}
+
+function LoadedVault({ children }: { children: (vault: VaultOverview) => ReactNode }) {
   const { config } = useApp();
   const overview = useVaultOverview();
 

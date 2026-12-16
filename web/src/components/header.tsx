@@ -10,9 +10,9 @@ import { contractUrl } from "@/lib/explorer";
 import { shortAddress } from "@/lib/format";
 
 const LINKS = [
-  { href: "/", label: "Invest" },
-  { href: "/leader", label: "Trade" },
-  { href: "/private", label: "Private" },
+  { href: "/", label: "Private vault", always: true },
+  { href: "/public", label: "Public vault", always: false },
+  { href: "/leader", label: "Trade", always: false },
 ];
 
 export function Header() {
@@ -27,7 +27,7 @@ export function Header() {
           Private Vaults
         </Link>
         <nav className="-mb-px flex h-12 gap-6">
-          {LINKS.map((link) => {
+          {LINKS.filter((link) => link.always || config.publicVault).map((link) => {
             const active = pathname === link.href;
             return (
               <Link
@@ -47,12 +47,12 @@ export function Header() {
         </nav>
         <div className="ml-auto flex h-12 items-center gap-5">
           <a
-            href={contractUrl(config.network, config.vaultAddress)}
+            href={contractUrl(config.network, config.privateVaultAddress)}
             target="_blank"
             rel="noreferrer"
             className="text-ink-2 hover:text-ink hidden font-mono text-xs sm:inline"
           >
-            {config.network} · {shortAddress(config.vaultAddress)}
+            {config.network} · {shortAddress(config.privateVaultAddress)}
           </a>
           <ConnectButton />
         </div>

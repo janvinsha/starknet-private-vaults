@@ -11,8 +11,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { WalletAccountV6, type ProviderInterface } from "starknet";
+import { WalletAccountV6, type Call, type ProviderInterface } from "starknet";
 
+import { fetchTestAccount, TestAccount, type TestAccountInfo } from "@/lib/test-account-client";
 import { toAddress } from "@/lib/vault-client";
 
 const LAST_WALLET_KEY = "private-vaults:last-wallet";
@@ -23,10 +24,23 @@ const LAST_WALLET_KEY = "private-vaults:last-wallet";
  */
 export type StarknetWallet = Parameters<typeof WalletAccountV6.connect>[1];
 
+/** Anything that can send calls: a browser wallet or the local test account. */
+export type Executor = {
+  address: string;
+  execute(calls: Call | Call[]): Promise<{ transaction_hash: string }>;
+};
+
 type WalletState = {
   /** Starknet wallets found in the browser. */
   wallets: readonly StarknetWallet[];
-  account: WalletAccountV6 | null;
+  /** What sends transactions: the connected wallet or the test account. */
+  account: Executor | null;
+  /** The connected browser wallet, when that is what is in use. */
+  walletAccount: WalletAccountV6 | null;
+  /** The dev server's test account, when it has one. */
+  testAccount: TestAccountInfo | null;
+  usingTestAccount: boolean;
+  connectTestAccount: () => void;
   address: string | null;
   /** Hex chain id the wallet reports, e.g. 0x534e5f5345504f4c4941. */
   chainId: string | null;
@@ -46,7 +60,9 @@ function walletChainId(wallet: { accounts: readonly { chains: readonly string[] 
 
 export function WalletProvider({ provider, children }: { provider: ProviderInterface; children: ReactNode }) {
   const [wallets, setWallets] = useState<readonly StarknetWallet[]>([]);
-  const [account, setAccount] = useState<WalletAccountV6 | null>(null);
+  const [walletAccount, setAccount] = useState<WalletAccountV6 | null>(null);
+  const [test, setTest] = useState<TestAccount | null>(null);
+  const [testAccount, setTestAccount] = useState<TestAccountInfo | null>(null);
   const [address, setAddress] = useState<string | null>(null);
   const [chainId, setChainId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -60,7 +76,19 @@ export function WalletProvider({ provider, children }: { provider: ProviderInter
     return store.subscribe(publish);
   }, []);
 
+  // Ask the dev server whether it holds a test account. Production builds answer that it does not.
+  useEffect(() => {
+    let live = true;
+    void fetchTestAccount().then((info) => {
+      if (live) setTestAccount(info);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const attach = useCallback((next: WalletAccountV6) => {
+    setTest(null);
     const nextAddress = next.address ? toAddress(next.address) : null;
     setAccount(nextAddress ? next : null);
     setAddress(nextAddress);
@@ -75,6 +103,7 @@ export function WalletProvider({ provider, children }: { provider: ProviderInter
         const next = await WalletAccountV6.connect(provider, wallet);
         attach(next);
         if (next.address) window.localStorage.setItem(LAST_WALLET_KEY, wallet.name);
+        else setError("The wallet did not share an account. Unlock it and try again.");
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not connect the wallet.");
       } finally {
@@ -87,7 +116,7 @@ export function WalletProvider({ provider, children }: { provider: ProviderInter
   // Reconnect without a prompt to the wallet used last time, if it still allows this app.
   const reconnectTried = useRef(false);
   useEffect(() => {
-    if (account || reconnectTried.current) return;
+    if (walletAccount || reconnectTried.current) return;
     const last = window.localStorage.getItem(LAST_WALLET_KEY);
     const wallet = last ? wallets.find((w) => w.name === last) : undefined;
     if (!wallet) return;
@@ -98,12 +127,12 @@ export function WalletProvider({ provider, children }: { provider: ProviderInter
         if (next.address) attach(next);
       })
       .catch(() => window.localStorage.removeItem(LAST_WALLET_KEY));
-  }, [wallets, account, provider, attach]);
+  }, [wallets, walletAccount, provider, attach]);
 
   // Follow account and network changes made inside the wallet.
   useEffect(() => {
-    if (!account) return;
-    return account.onChange((change) => {
+    if (!walletAccount) return;
+    return walletAccount.onChange((change) => {
       if (change.accounts) {
         const first = change.accounts[0];
         if (!first) {
@@ -113,36 +142,56 @@ export function WalletProvider({ provider, children }: { provider: ProviderInter
         }
         setAddress(toAddress(first.address));
       }
-      setChainId(walletChainId(account.walletProvider));
+      setChainId(walletChainId(walletAccount.walletProvider));
     });
-  }, [account]);
+  }, [walletAccount]);
+
+  const connectTestAccount = useCallback(() => {
+    if (!testAccount?.enabled) return;
+    setError(null);
+    void walletAccount?.walletProvider.features["standard:disconnect"]?.disconnect();
+    setAccount(null);
+    setTest(new TestAccount(toAddress(testAccount.address)));
+    setAddress(toAddress(testAccount.address));
+    // The server only signs on the deployment's network.
+    setChainId(null);
+  }, [testAccount, walletAccount]);
 
   const disconnect = useCallback(() => {
     window.localStorage.removeItem(LAST_WALLET_KEY);
-    void account?.walletProvider.features["standard:disconnect"]?.disconnect();
+    void walletAccount?.walletProvider.features["standard:disconnect"]?.disconnect();
     setAccount(null);
+    setTest(null);
     setAddress(null);
     setChainId(null);
-  }, [account]);
+  }, [walletAccount]);
 
   const switchChain = useCallback(
     async (target: string) => {
-      if (!account) return;
+      if (!walletAccount) return;
       setError(null);
       try {
-        await account.switchStarknetChain(target as Parameters<WalletAccountV6["switchStarknetChain"]>[0]);
-        setChainId(walletChainId(account.walletProvider));
+        await walletAccount.switchStarknetChain(
+          target as Parameters<WalletAccountV6["switchStarknetChain"]>[0],
+        );
+        setChainId(walletChainId(walletAccount.walletProvider));
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not switch network.");
       }
     },
-    [account],
+    [walletAccount],
   );
+
+  const account: Executor | null = test ?? walletAccount;
 
   const value = useMemo<WalletState>(
     () => ({
       wallets,
       account,
+      walletAccount,
+      testAccount,
+      usingTestAccount: test !== null,
+      connectTestAccount,
       address,
       chainId,
       connecting,
@@ -151,7 +200,21 @@ export function WalletProvider({ provider, children }: { provider: ProviderInter
       disconnect,
       switchChain,
     }),
-    [wallets, account, address, chainId, connecting, error, connect, disconnect, switchChain],
+    [
+      wallets,
+      account,
+      walletAccount,
+      testAccount,
+      test,
+      connectTestAccount,
+      address,
+      chainId,
+      connecting,
+      error,
+      connect,
+      disconnect,
+      switchChain,
+    ],
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

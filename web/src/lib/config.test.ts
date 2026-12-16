@@ -19,10 +19,26 @@ describe("readConfig", () => {
     }
   });
 
-  it("lists every missing or invalid setting", () => {
-    const result = readConfig({ NEXT_PUBLIC_STARKNET_NETWORK: "goerli" });
+  it("runs the private vault with no settings at all", () => {
+    const result = readConfig({});
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.config.network).toBe("sepolia");
+      expect(result.config.rpcUrl).toMatch(/^https:\/\//);
+      expect(result.config.publicVault).toBe(false);
+      expect(BigInt(result.config.privateVaultAddress)).not.toBe(0n);
+    }
+  });
+
+  it("lists every invalid setting", () => {
+    const result = readConfig({
+      NEXT_PUBLIC_STARKNET_NETWORK: "goerli",
+      NEXT_PUBLIC_STARKNET_RPC_URL: "ftp://rpc.example",
+      NEXT_PUBLIC_VAULT_ADDRESS: "not an address",
+    });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.problems).toHaveLength(3);
+    // Bad network, bad RPC URL, bad public vault, and a network that does not match the deployment.
+    if (!result.ok) expect(result.problems).toHaveLength(4);
   });
 
   it("rejects the zero address", () => {

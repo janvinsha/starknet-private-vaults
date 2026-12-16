@@ -1,0 +1,15 @@
+{
+  "network": "sepolia",
+  "rpcUrl": "https://starknet-sepolia.drpc.org",
+  "mocks": true,
+  "contracts": {
+    "vault": "0x1c4f18cc37b69cafa6e982f548bd5741e82d541d7dc2974eaa850cfc732481e",
+    "usdc": "0x80c5f456dc0924d4f2af8a633c25884fa33adb3927f9815c28557858c036a2",
+    "oracle": "0x4370c258ada5f9ecbc9d4504d22c2f330e7338ee7d35b21283dc60ddfedcdeb",
+    "pool": "0x7a4665b04361fee5f2320bfba7b59d9c2c00775e5ce8744bab71d6cbd748d1b",
+    "registry": "0x3431929a461d22c53cc139b92c427f030b4b742a909705c603e4d39b6a18989",
+    "adapter": "0x154ffdfd5452d56ce0b6bc89562a77697b60c1c148be575354f66baa97a7cd0",
+    "vaultAccount": "0x6cd0695296cf25757ae49d2ceadddedb4233dc33e4156336fcf4a1ed8b71ff",
+    "anonymizer": "0x58ba179e1cc3e290858e59a46d82ddb06f9007070f4a5989f2c1376357c3ff7"
+  }
+}
