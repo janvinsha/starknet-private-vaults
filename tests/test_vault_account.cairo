@@ -1,12 +1,10 @@
-use private_vaults::interfaces::private_vault::{
-    IPrivateVaultDispatcherTrait,
-};
+use private_vaults::interfaces::private_vault::IPrivateVaultDispatcherTrait;
 use private_vaults::interfaces::vault_account::TradeEntrypoint;
 use snforge_std::signature::KeyPairTrait;
 use snforge_std::signature::stark_curve::{StarkCurveKeyPairImpl, StarkCurveSignerImpl};
 use snforge_std::{
-    start_cheat_caller_address, start_cheat_signature_global,
-    start_cheat_transaction_hash_global, start_cheat_transaction_version_global,
+    start_cheat_caller_address, start_cheat_signature_global, start_cheat_transaction_hash_global,
+    start_cheat_transaction_version_global,
 };
 use starknet::ContractAddress;
 use starknet::account::Call;
@@ -37,7 +35,9 @@ fn keys() -> Keys {
     }
 }
 
-fn deploy_account(vault: ContractAddress, pool: ContractAddress, usdc: ContractAddress) -> ContractAddress {
+fn deploy_account(
+    vault: ContractAddress, pool: ContractAddress, usdc: ContractAddress,
+) -> ContractAddress {
     let k = keys();
     let mut calldata = array![];
     vault.serialize(ref calldata);
@@ -46,7 +46,9 @@ fn deploy_account(vault: ContractAddress, pool: ContractAddress, usdc: ContractA
     k.guardian.public_key.serialize(ref calldata);
     0.serialize(ref calldata);
     array![usdc].span().serialize(ref calldata);
-    array![TradeEntrypoint { target: pool, selector: TRADE_SELECTOR }].span().serialize(ref calldata);
+    array![TradeEntrypoint { target: pool, selector: TRADE_SELECTOR }]
+        .span()
+        .serialize(ref calldata);
     deploy("VaultAccount", calldata)
 }
 
@@ -97,7 +99,9 @@ fn test_unknown_target_blocked() {
     start_cheat_signature_global(joint_signature(TX_HASH).span());
     account
         .__execute__(
-            array![Call { to: alice(), selector: selector!("transfer"), calldata: array![].span() }],
+            array![
+                Call { to: alice(), selector: selector!("transfer"), calldata: array![].span() }
+            ],
         );
 }
 
@@ -108,7 +112,9 @@ fn test_trades_blocked_while_vault_disallows() {
     assert!(!env.vault().is_trading_allowed());
     start_cheat_signature_global(joint_signature(TX_HASH).span());
     account
-        .__execute__(array![Call { to: env.pool, selector: TRADE_SELECTOR, calldata: array![].span() }]);
+        .__execute__(
+            array![Call { to: env.pool, selector: TRADE_SELECTOR, calldata: array![].span() }],
+        );
 }
 
 #[test]
@@ -120,7 +126,12 @@ fn test_escape_key_only_in_escape_mode() {
     let mut calldata = array![];
     env.vault.serialize(ref calldata);
     ONE_USDC.serialize(ref calldata);
-    account.__execute__(array![Call { to: env.usdc, selector: selector!("transfer"), calldata: calldata.span() }]);
+    account
+        .__execute__(
+            array![
+                Call { to: env.usdc, selector: selector!("transfer"), calldata: calldata.span() }
+            ],
+        );
 }
 
 #[test]

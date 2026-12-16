@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FeltReader, PrivateVaultClient, readCheckpoint, readTrackRecord, readWithdrawal, returnBps } from "./private-vault-client";
+import {
+  FeltReader,
+  PrivateVaultClient,
+  readCheckpoint,
+  readTrackRecord,
+  readWithdrawal,
+  returnBps,
+} from "./private-vault-client";
 import { shieldFromShadow, supportsStrk20, unshieldToShadow } from "./strk20";
 
 const U128 = 1n << 128n;
@@ -16,8 +23,15 @@ describe("decoders", () => {
   });
 
   it("reads a track record", () => {
-    const tr = readTrackRecord(new FeltReader(["0x3", "0xa", "0x0", "0xb", "0x0", "0xc", "0x0", "0x64", "0x1f4"]));
-    expect(tr).toMatchObject({ checkpoints: 3n, latestSharePriceWad: 11n, drawdownBps: 100, maxDrawdownBps: 500 });
+    const tr = readTrackRecord(
+      new FeltReader(["0x3", "0xa", "0x0", "0xb", "0x0", "0xc", "0x0", "0x64", "0x1f4"]),
+    );
+    expect(tr).toMatchObject({
+      checkpoints: 3n,
+      latestSharePriceWad: 11n,
+      drawdownBps: 100,
+      maxDrawdownBps: 500,
+    });
   });
 
   it("reads a withdrawal", () => {
@@ -55,7 +69,9 @@ describe("STRK20", () => {
   });
 
   it("builds actions and rejects zero", () => {
-    expect(unshieldToShadow("0x1", 5n, "0x9")).toEqual([{ type: "withdraw", token: "0x1", amount: 5n, recipient: "0x9" }]);
+    expect(unshieldToShadow("0x1", 5n, "0x9")).toEqual([
+      { type: "withdraw", token: "0x1", amount: 5n, recipient: "0x9" },
+    ]);
     expect(shieldFromShadow("0x1", 2n)[0]!.type).toBe("deposit");
     expect(() => unshieldToShadow("0x1", 0n, "0x9")).toThrow();
   });

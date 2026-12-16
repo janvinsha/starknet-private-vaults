@@ -33,7 +33,9 @@ pub trait IPrivateVault<TState> {
 
     /// In escape mode, burns `shares` and pays `receiver` a pro-rata slice of every token the
     /// vault holds publicly, in kind.
-    fn redeem_in_kind(ref self: TState, shares: u256, receiver: ContractAddress) -> Array<TokenAmount>;
+    fn redeem_in_kind(
+        ref self: TState, shares: u256, receiver: ContractAddress,
+    ) -> Array<TokenAmount>;
 
     /// Mints any management fee owed to the treasury and returns the shares minted.
     fn accrue_management_fee(ref self: TState) -> u256;

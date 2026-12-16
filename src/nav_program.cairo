@@ -22,6 +22,7 @@
 //! guardian runs the prover, and the holdings commitment lets an auditor with the viewing key
 //! check the full list later.
 
+use core::dict::{Felt252Dict, Felt252DictTrait};
 use core::poseidon::poseidon_hash_span;
 use starknet::ContractAddress;
 use crate::math;
@@ -123,11 +124,12 @@ pub fn merkle_root(leaf: felt252, index: u64, path: Span<felt252>) -> felt252 {
     let mut node = leaf;
     let mut position = index;
     for sibling in path {
-        node = if position % 2 == 0 {
-            hash_pair(node, *sibling)
-        } else {
-            hash_pair(*sibling, node)
-        };
+        node =
+            if position % 2 == 0 {
+                hash_pair(node, *sibling)
+            } else {
+                hash_pair(*sibling, node)
+            };
         position /= 2;
     }
     assert(position == 0, Errors::BAD_PATH);
@@ -193,7 +195,8 @@ pub fn run(input: NavInput) -> NavOutput {
     let mut t = 0;
     while t < n_tokens {
         let token = input.tokens.at(t);
-        let notes: u256 = per_token.get(t.into()).into();
+        let t_key: felt252 = t.into();
+        let notes: u256 = per_token.get(t_key).into();
         let total = *totals.at(t) + notes;
         all_totals.append(total);
         nav += math::mul_div_down(total, *token.price, *token.scale);
@@ -206,7 +209,9 @@ pub fn run(input: NavInput) -> NavOutput {
         snapshot_hash: snapshot_hash(input.epoch, input.total_supply, tokens_hash),
         pool_root: pool_root(input.note_root, input.nullifier_root),
         nav,
-        holdings_commitment: holdings_commitment(input.tokens, all_totals.span(), input.holdings_salt),
+        holdings_commitment: holdings_commitment(
+            input.tokens, all_totals.span(), input.holdings_salt,
+        ),
         nullifier_key_hash: nullifier_key_hash(input.nullifier_key),
     }
 }
@@ -233,5 +238,7 @@ fn assert_absent(nf: felt252, proof: @AbsenceProof, nullifier_root: felt252) {
     assert(value < nf_u, Errors::NULLIFIER_SPENT);
     assert(*proof.next_value == 0 || nf_u < next, Errors::NULLIFIER_SPENT);
     let leaf = nullifier_leaf(*proof.value, *proof.next_value);
-    assert(merkle_root(leaf, *proof.leaf_index, *proof.path) == nullifier_root, Errors::BAD_LOW_LEAF);
+    assert(
+        merkle_root(leaf, *proof.leaf_index, *proof.path) == nullifier_root, Errors::BAD_LOW_LEAF,
+    );
 }

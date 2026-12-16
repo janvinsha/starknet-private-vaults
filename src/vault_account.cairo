@@ -24,9 +24,7 @@ pub mod VaultAccount {
         StoragePointerWriteAccess,
     };
     use starknet::syscalls::call_contract_syscall;
-    use starknet::{
-        ContractAddress, SyscallResultTrait, get_caller_address, get_tx_info,
-    };
+    use starknet::{ContractAddress, SyscallResultTrait, get_caller_address, get_tx_info};
     use crate::errors;
     use crate::interfaces::private_vault::{IPrivateVaultDispatcher, IPrivateVaultDispatcherTrait};
     use crate::interfaces::vault_account::{IVaultAccountPolicy, TradeEntrypoint};
@@ -221,7 +219,7 @@ pub mod VaultAccount {
         fn _is_valid(
             self: @ContractState, hash: felt252, signature: Span<felt252>, allow_escape: bool,
         ) -> bool {
-            if signature.len() == 0 {
+            if signature.is_empty() {
                 return false;
             }
             let kind = *signature.at(0);

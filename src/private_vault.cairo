@@ -20,7 +20,9 @@ pub mod PrivateCopyVault {
     };
     use openzeppelin_security::pausable::PausableComponent;
     use openzeppelin_security::reentrancyguard::ReentrancyGuardComponent;
-    use openzeppelin_token::erc20::{ERC20Component, SafeERC20DispatcherImpl, SafeERC20DispatcherTrait};
+    use openzeppelin_token::erc20::{
+        ERC20Component, SafeERC20DispatcherImpl, SafeERC20DispatcherTrait,
+    };
     use starknet::storage::{
         Map, MutableVecTrait, StorageMapReadAccess, StorageMapWriteAccess, StoragePointerReadAccess,
         StoragePointerWriteAccess, Vec, VecTrait,
@@ -33,9 +35,11 @@ pub mod PrivateCopyVault {
         BPS_DENOMINATOR, DECIMALS_OFFSET, MAX_ENTRY_FEE_BPS, MAX_ESCAPE_DELAY,
         MAX_ESCAPE_UNSHIELD_WINDOW, MAX_EXIT_FEE_BPS, MAX_LOSS_STOP_BPS, MAX_MANAGEMENT_FEE_BPS,
         MAX_NAV_AGE, MAX_PAYOUT_TOLERANCE_BPS, MAX_TIMELOCK_DELAY, MAX_TRACKED_TOKENS,
-        MIN_TIMELOCK_DELAY, VIRTUAL_SHARES, WAD,
+        MIN_TIMELOCK_DELAY,
     };
-    use crate::interfaces::nav_verifier::{INavFactRegistryDispatcher, INavFactRegistryDispatcherTrait};
+    use crate::interfaces::nav_verifier::{
+        INavFactRegistryDispatcher, INavFactRegistryDispatcherTrait,
+    };
     use crate::interfaces::price_oracle::{IPriceOracleDispatcher, IPriceOracleDispatcherTrait};
     use crate::interfaces::private_vault::{
         IPrivateVault, IPrivateVaultAdmin, IPrivateVaultNav, IPrivateVaultOperations,
@@ -376,7 +380,9 @@ pub mod PrivateCopyVault {
         }
 
         // Intentionally not pausable: holders can always ask to leave.
-        fn request_withdrawal(ref self: ContractState, shares: u256, receiver: ContractAddress) -> u64 {
+        fn request_withdrawal(
+            ref self: ContractState, shares: u256, receiver: ContractAddress,
+        ) -> u64 {
             self.reentrancy_guard.start();
             assert(!self.escape_mode.read(), errors::ESCAPE_MODE);
             assert(shares.is_non_zero(), errors::ZERO_AMOUNT);
@@ -558,11 +564,16 @@ pub mod PrivateCopyVault {
             let previous = self.latest_snapshot.read();
             if previous.epoch != 0 {
                 let guards = self.guards.read();
-                assert(now >= previous.timestamp + guards.min_epoch_interval, errors::EPOCH_TOO_SOON);
+                assert(
+                    now >= previous.timestamp + guards.min_epoch_interval, errors::EPOCH_TOO_SOON,
+                );
                 // A new epoch waits for the previous one to be proven, unless that proof is
                 // overdue, so caps and pricing never skip an unproven epoch silently.
                 let proven = self.latest_proven_epoch.read() == previous.epoch;
-                assert(proven || now >= previous.timestamp + guards.max_nav_age, errors::EPOCH_TOO_SOON);
+                assert(
+                    proven || now >= previous.timestamp + guards.max_nav_age,
+                    errors::EPOCH_TOO_SOON,
+                );
             }
 
             self._accrue_management_fee();
@@ -673,7 +684,9 @@ pub mod PrivateCopyVault {
 
     #[abi(embed_v0)]
     impl PrivateVaultOperationsImpl of IPrivateVaultOperations<ContractState> {
-        fn fulfill_withdrawal(ref self: ContractState, request_id: u64, payouts: Span<TokenAmount>) {
+        fn fulfill_withdrawal(
+            ref self: ContractState, request_id: u64, payouts: Span<TokenAmount>,
+        ) {
             self.reentrancy_guard.start();
             self._assert_guardian();
             assert(!self.escape_mode.read(), errors::ESCAPE_MODE);
@@ -686,7 +699,9 @@ pub mod PrivateCopyVault {
             assert(checkpoint.timestamp >= request.requested_at, errors::NAV_TOO_OLD);
             assert(self._is_nav_fresh(), errors::STALE_NAV);
 
-            let exit_fee_shares = math::bps_of_up(request.shares, self.fee_config.read().exit_fee_bps);
+            let exit_fee_shares = math::bps_of_up(
+                request.shares, self.fee_config.read().exit_fee_bps,
+            );
             let net_shares = request.shares - exit_fee_shares;
             let owed = math::shares_to_assets(net_shares, checkpoint.nav, checkpoint.total_supply);
 
@@ -713,11 +728,13 @@ pub mod PrivateCopyVault {
                 self.erc20.burn(vault, net_shares);
             }
             let deposited = self.net_deposited.read(request.owner);
-            self.net_deposited.write(request.owner, if deposited > owed {
-                deposited - owed
-            } else {
-                0
-            });
+            self
+                .net_deposited
+                .write(request.owner, if deposited > owed {
+                    deposited - owed
+                } else {
+                    0
+                });
             for payout in payouts {
                 if (*payout.amount).is_non_zero() {
                     IERC20Dispatcher { contract_address: *payout.token }
@@ -950,9 +967,8 @@ pub mod PrivateCopyVault {
         }
 
         fn _is_in_kind_open(self: @ContractState) -> bool {
-            self.unshield_confirmed.read()
-                || get_block_timestamp() >= self.escape_started_at.read()
-                    + self.guards.read().escape_unshield_window
+            self.unshield_confirmed.read() || get_block_timestamp() >= self.escape_started_at.read()
+                + self.guards.read().escape_unshield_window
         }
 
         fn _expected_output(
@@ -1013,7 +1029,12 @@ pub mod PrivateCopyVault {
                 && record.drawdown_bps >= loss_stop_bps
                 && !self.trading_halted.read() {
                 self.trading_halted.write(true);
-                self.emit(TradingHalted { epoch: checkpoint.epoch, drawdown_bps: record.drawdown_bps });
+                self
+                    .emit(
+                        TradingHalted {
+                            epoch: checkpoint.epoch, drawdown_bps: record.drawdown_bps,
+                        },
+                    );
             }
         }
 
@@ -1085,9 +1106,8 @@ pub mod PrivateCopyVault {
                     self.vault_account.write(account);
                 },
                 ConfigChange::SetPoolRoots(pool_roots) => self._set_pool_roots(pool_roots),
-                ConfigChange::SetNavVerifier((
-                    verifier, program_hash,
-                )) => self._set_nav_verifier(verifier, program_hash),
+                ConfigChange::SetNavVerifier((verifier, program_hash)) => self
+                    ._set_nav_verifier(verifier, program_hash),
                 ConfigChange::SetNullifierKeyHash(hash) => self.nullifier_key_hash.write(hash),
                 ConfigChange::SetFeeConfig(fee_config) => {
                     // Charge the time elapsed so far at the old rate.
@@ -1169,7 +1189,9 @@ pub mod PrivateCopyVault {
             self.pool_roots.write(pool_roots);
         }
 
-        fn _set_nav_verifier(ref self: ContractState, verifier: ContractAddress, program_hash: felt252) {
+        fn _set_nav_verifier(
+            ref self: ContractState, verifier: ContractAddress, program_hash: felt252,
+        ) {
             assert(verifier.is_non_zero(), errors::ZERO_ADDRESS);
             self.nav_verifier.write(verifier);
             self.nav_program_hash.write(program_hash);
@@ -1183,7 +1205,9 @@ pub mod PrivateCopyVault {
         }
 
         fn _set_guards(ref self: ContractState, guards: Guards) {
-            assert(guards.max_nav_age != 0 && guards.max_nav_age <= MAX_NAV_AGE, errors::BAD_GUARDS);
+            assert(
+                guards.max_nav_age != 0 && guards.max_nav_age <= MAX_NAV_AGE, errors::BAD_GUARDS,
+            );
             assert(guards.min_epoch_interval <= guards.max_nav_age, errors::BAD_GUARDS);
             assert(guards.loss_stop_bps <= MAX_LOSS_STOP_BPS, errors::BAD_GUARDS);
             assert(guards.min_leader_stake_bps.into() <= BPS_DENOMINATOR, errors::BAD_GUARDS);
@@ -1197,7 +1221,9 @@ pub mod PrivateCopyVault {
         }
 
         fn _set_timelock_delay(ref self: ContractState, delay: u64) {
-            assert(delay >= MIN_TIMELOCK_DELAY && delay <= MAX_TIMELOCK_DELAY, errors::BAD_TIMELOCK);
+            assert(
+                delay >= MIN_TIMELOCK_DELAY && delay <= MAX_TIMELOCK_DELAY, errors::BAD_TIMELOCK,
+            );
             self.timelock_delay.write(delay);
         }
     }

@@ -15,9 +15,7 @@ const PRIVATE_VAULT = process.env.NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS ?? "";
 
 export default function PrivateVaultPage() {
   if (!PRIVATE_VAULT) {
-    return (
-      <Notice tone="warning">Set NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS to show the private vault.</Notice>
-    );
+    return <Notice tone="warning">Set NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS to show the private vault.</Notice>;
   }
   return <PrivateVault address={PRIVATE_VAULT} />;
 }
@@ -74,9 +72,7 @@ function PrivateVault({ address }: { address: string }) {
               {[...checkpoints].reverse().map((cp) => (
                 <tr key={cp.epoch.toString()} className="border-line border-t">
                   <td className="px-4 py-2 font-mono">{cp.epoch.toString()}</td>
-                  <td className="px-4 py-2">
-                    {new Date(Number(cp.timestamp) * 1000).toLocaleString()}
-                  </td>
+                  <td className="px-4 py-2">{new Date(Number(cp.timestamp) * 1000).toLocaleString()}</td>
                   <td className="px-4 py-2 text-right">
                     <Amount value={formatUnits(cp.nav, asset.decimals)} />
                   </td>
@@ -92,7 +88,9 @@ function PrivateVault({ address }: { address: string }) {
             The escape hatch is open. Deposits are off and holders can redeem in kind.
           </Notice>
         )}
-        {!flags.navFresh && <Notice tone="warning">The last proof is too old. Deposits wait for the next one.</Notice>}
+        {!flags.navFresh && (
+          <Notice tone="warning">The last proof is too old. Deposits wait for the next one.</Notice>
+        )}
         <DepositCard client={client} asset={asset} disabled={flags.escapeMode || !flags.navFresh} />
         <WithdrawCard client={client} shareDecimals={asset.decimals + 3} />
       </div>
@@ -169,10 +167,14 @@ function DepositCard({
         Deposit privately from my STRK20 balance
       </label>
       {usePrivate && canPrivate && balance.data !== undefined && (
-        <p className="text-muted mt-1 text-xs">Private balance: {formatUnits(balance.data, asset.decimals)}</p>
+        <p className="text-muted mt-1 text-xs">
+          Private balance: {formatUnits(balance.data, asset.decimals)}
+        </p>
       )}
       {usePrivate && !canPrivate && account && (
-        <p className="text-muted mt-1 text-xs">Your wallet has no STRK20 support yet. Untick to deposit publicly.</p>
+        <p className="text-muted mt-1 text-xs">
+          Your wallet has no STRK20 support yet. Untick to deposit publicly.
+        </p>
       )}
       <Button className="mt-4 w-full" disabled={disabled || busy || !amount || !account} onClick={submit}>
         Deposit
@@ -192,8 +194,8 @@ function WithdrawCard({ client, shareDecimals }: { client: PrivateVaultClient; s
   return (
     <Card title="Request a withdrawal">
       <p className="text-muted mb-3 text-xs">
-        Requests are paid at the next proven value. If one is not paid within the escape delay,
-        anyone can open the escape hatch.
+        Requests are paid at the next proven value. If one is not paid within the escape delay, anyone can
+        open the escape hatch.
       </p>
       <label className={fieldLabel} htmlFor="withdraw-shares">
         Shares

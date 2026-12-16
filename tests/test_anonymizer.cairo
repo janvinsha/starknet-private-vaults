@@ -8,7 +8,9 @@ use private_vaults::mocks::erc20::{IMockERC20Dispatcher, IMockERC20DispatcherTra
 use private_vaults::mocks::price_oracle::{
     IMockPriceOracleDispatcher, IMockPriceOracleDispatcherTrait,
 };
-use private_vaults::mocks::privacy_pool::{IMockPrivacyPoolDispatcher, IMockPrivacyPoolDispatcherTrait};
+use private_vaults::mocks::privacy_pool::{
+    IMockPrivacyPoolDispatcher, IMockPrivacyPoolDispatcherTrait,
+};
 use private_vaults::mocks::swap_adapter::{
     IMockSwapAdapterDispatcher, IMockSwapAdapterDispatcherTrait,
 };
@@ -73,7 +75,8 @@ fn invoke_calldata(
     token_out.serialize(ref calldata);
     min_out.serialize(ref calldata);
     note_id.serialize(ref calldata);
-    array![].span().serialize(ref calldata);
+    let route: Array<felt252> = array![];
+    route.span().serialize(ref calldata);
     calldata.span()
 }
 

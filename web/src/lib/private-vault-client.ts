@@ -124,8 +124,8 @@ export class PrivateVaultClient {
 
   async flags(): Promise<VaultFlags> {
     const [navFresh, tradingAllowed, tradingHalted, escapeMode] = await Promise.all(
-      ["is_nav_fresh", "is_trading_allowed", "is_trading_halted", "is_escape_mode"].map(
-        async (name) => (await this.call(name)).bool(),
+      ["is_nav_fresh", "is_trading_allowed", "is_trading_halted", "is_escape_mode"].map(async (name) =>
+        (await this.call(name)).bool(),
       ),
     );
     return {

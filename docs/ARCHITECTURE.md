@@ -20,7 +20,7 @@
 | Pool root check | `IPrivacyPoolRoots::is_known_root` is our seam; adapt to the pool's real root view |
 | Note, nullifier and tree formats | Modelled in `nav_program.cairo`; replace with STRK20's when published |
 | Proof verification | `INavFactRegistry` seam; `MockNavFactRegistry` in tests. Real: Integrity or SHARP fact registry |
-| NAV program | Real Cairo program; the executable wrapper is in `nav_program/`. Proving with Stwo not yet run |
+| NAV program | Real Cairo program; the executable wrapper in `nav_program/` runs with `scarb execute`, and its output matches the server's to the felt (`nav_program/fixtures`). A full Stwo proof has not been made yet: it needs more memory than a small CI machine |
 | Pragma | Real interface; `MockPragma` in tests |
 | Swap venue | `ISwapAdapter`; `MockSwapAdapter` in tests. Real: an AVNU or Ekubo adapter |
 | Strategy server guards, planning, signing, storage | Real, unit-tested |

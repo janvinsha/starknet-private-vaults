@@ -3,9 +3,7 @@ use private_vaults::interfaces::private_vault::{
     IPrivateVaultAdminDispatcherTrait, IPrivateVaultDispatcherTrait,
     IPrivateVaultNavDispatcherTrait, IPrivateVaultOperationsDispatcherTrait,
 };
-use private_vaults::types::{
-    ConfigChange, FeeConfig, NavReport, TokenAmount, WithdrawalStatus,
-};
+use private_vaults::types::{ConfigChange, FeeConfig, NavReport, TokenAmount, WithdrawalStatus};
 use snforge_std::{start_cheat_caller_address, stop_cheat_caller_address};
 use crate::private_utils::{
     DAY, PEnvTrait, TestNote, account, default_guards, guardian, psetup, psetup_with,
@@ -209,7 +207,9 @@ fn test_withdrawal_cannot_underpay() {
     env.warp(3_600);
     env.checkpoint();
     start_cheat_caller_address(env.vault, guardian());
-    env.ops().fulfill_withdrawal(id, array![TokenAmount { token: env.usdc, amount: ONE_USDC }].span());
+    env
+        .ops()
+        .fulfill_withdrawal(id, array![TokenAmount { token: env.usdc, amount: ONE_USDC }].span());
 }
 
 #[test]
@@ -409,7 +409,9 @@ fn test_fuzz_invariant_supply_and_backing(seed: u128) {
     let mut state = seed;
     let users = array![alice(), bob()];
     for step in 0..6_u32 {
-        state = state * 6364136223846793005 % 0xffffffffffffffffffffffffffffffff + 1442695040888963407;
+        let next: u256 = (state.into() * 6364136223846793005_u256
+            + 1442695040888963407_u256) % 0x100000000000000000000000000000000_u256;
+        state = next.try_into().unwrap();
         let user = *users.at((state % 2).try_into().unwrap());
         if state % 3 == 0 {
             let balance = env.shares().balance_of(user);

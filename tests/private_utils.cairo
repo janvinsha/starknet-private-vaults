@@ -1,12 +1,14 @@
 //! Helpers for the private vault tests: a deployed vault with stand-in pool, verifier and
 //! oracle, and a way to run the real NAV program and register its fact.
 
-use openzeppelin_interfaces::erc20::{IERC20Dispatcher, IERC20DispatcherTrait};
+use openzeppelin_interfaces::erc20::{
+    IERC20Dispatcher, IERC20DispatcherTrait, IERC20MetadataDispatcherTrait,
+};
 use private_vaults::interfaces::price_oracle::{IPriceOracleDispatcher, IPriceOracleDispatcherTrait};
 use private_vaults::interfaces::private_vault::{
     IPrivateVaultAdminDispatcher, IPrivateVaultAdminDispatcherTrait, IPrivateVaultDispatcher,
     IPrivateVaultDispatcherTrait, IPrivateVaultNavDispatcher, IPrivateVaultNavDispatcherTrait,
-    IPrivateVaultOperationsDispatcher,
+    IPrivateVaultOperationsDispatcher, IPrivateVaultOperationsDispatcherTrait,
 };
 use private_vaults::mocks::erc20::{IMockERC20Dispatcher, IMockERC20DispatcherTrait};
 use private_vaults::mocks::nav_verifier::{
@@ -15,7 +17,9 @@ use private_vaults::mocks::nav_verifier::{
 use private_vaults::mocks::price_oracle::{
     IMockPriceOracleDispatcher, IMockPriceOracleDispatcherTrait,
 };
-use private_vaults::mocks::privacy_pool::{IMockPrivacyPoolDispatcher, IMockPrivacyPoolDispatcherTrait};
+use private_vaults::mocks::privacy_pool::{
+    IMockPrivacyPoolDispatcher, IMockPrivacyPoolDispatcherTrait,
+};
 use private_vaults::nav_hash::{TokenSnapshot, fact};
 use private_vaults::nav_program::{
     AbsenceProof, NavInput, NoteInput, TREE_DEPTH, hash_pair, note_commitment, nullifier_key_hash,
@@ -164,7 +168,7 @@ pub fn tree_path(leaves: Span<felt252>, index: u32) -> (felt252, Span<felt252>) 
             next.append(hash_pair(left, right));
             i += 2;
         }
-        if next.len() == 0 {
+        if next.is_empty() {
             next.append(*zeros.at(depth + 1));
         }
         level = next;
@@ -300,7 +304,7 @@ pub impl PEnvImpl of PEnvTrait {
         for note in notes {
             commitments.append(note_commitment(account(), *note.token, *note.amount, *note.salt));
         }
-        let (note_root, _) = if commitments.len() == 0 {
+        let (note_root, _) = if commitments.is_empty() {
             (*zero_hashes().at(TREE_DEPTH), array![].span())
         } else {
             tree_path(commitments.span(), 0)

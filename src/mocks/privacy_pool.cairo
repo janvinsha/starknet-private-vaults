@@ -54,7 +54,10 @@ pub mod MockPrivacyPool {
             amount_in: u256,
             calldata: Span<felt252>,
         ) -> Span<OpenNoteDeposit> {
-            assert(IERC20Dispatcher { contract_address: token_in }.transfer(anonymizer, amount_in), 'Pool: send failed');
+            assert(
+                IERC20Dispatcher { contract_address: token_in }.transfer(anonymizer, amount_in),
+                'Pool: send failed',
+            );
             let mut result = call_contract_syscall(
                 anonymizer, selector!("privacy_invoke"), calldata,
             )

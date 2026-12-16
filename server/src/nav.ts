@@ -1,4 +1,4 @@
-import { hash, shortString } from "starknet";
+import { hash } from "starknet";
 import { mulDivDown } from "./math.js";
 
 /**
@@ -7,10 +7,16 @@ import { mulDivDown } from "./math.js";
  */
 
 export const TREE_DEPTH = 20;
-const NOTE_TAG = BigInt(shortString.encodeShortString("PV_NOTE"));
-const NULLIFIER_TAG = BigInt(shortString.encodeShortString("PV_NULLIFIER"));
-const NULLIFIER_LEAF_TAG = BigInt(shortString.encodeShortString("PV_NF_LEAF"));
-const NULLIFIER_KEY_TAG = BigInt(shortString.encodeShortString("PV_NK"));
+/** Cairo short-string literal ('ABC') as a felt. */
+function shortStringFelt(text: string): bigint {
+  if (text.length > 31 || !/^[\x00-\x7f]*$/.test(text)) throw new Error("not a short string");
+  return BigInt("0x" + (Buffer.from(text, "ascii").toString("hex") || "0"));
+}
+
+const NOTE_TAG = shortStringFelt("PV_NOTE");
+const NULLIFIER_TAG = shortStringFelt("PV_NULLIFIER");
+const NULLIFIER_LEAF_TAG = shortStringFelt("PV_NF_LEAF");
+const NULLIFIER_KEY_TAG = shortStringFelt("PV_NK");
 const U128 = 1n << 128n;
 
 export function poseidon(values: bigint[]): bigint {
