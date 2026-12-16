@@ -1,4 +1,4 @@
-# Private Vaults web app
+# Veilfund web app
 
 Next.js frontend for the `CopyTradingVault` contract. Depositors connect a Starknet wallet, see the
 vault's value, share price and holdings, and deposit or withdraw. The leader rebalances the vault

@@ -1,6 +1,6 @@
-# Starknet Private Vaults
+# Veilfund
 
-A private copy-trading vault on Starknet. A leader trades a pool of depositors' money and
+Veilfund is a private copy-trading vault on Starknet. A leader trades a pool of depositors' money and
 everyone shares the result, but the vault's holdings and trades stay private inside Starknet's
 STRK20 privacy pool. Depositors still get a track record they can check, because every
 share-price update must come with a proof of the vault's value (NAV) that the chain verifies.

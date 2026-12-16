@@ -17,8 +17,9 @@ const sans = IBM_Plex_Sans({
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono" });
 
 export const metadata: Metadata = {
-  title: "Private Vaults",
-  description: "Copy-trading vaults on Starknet: deposit once and follow a leader's trades.",
+  title: "Veilfund",
+  description:
+    "Veilfund: private copy-trading vaults on Starknet. Deposit once and follow a leader's trades.",
 };
 
 export const viewport: Viewport = {

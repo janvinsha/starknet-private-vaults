@@ -24,7 +24,7 @@ export function Header() {
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
         <Link href="/" className="text-ink flex h-12 items-center gap-2 font-semibold">
           <LogoMark className="size-5" />
-          Private Vaults
+          Veilfund
         </Link>
         <nav className="-mb-px flex h-12 gap-6">
           {LINKS.map((link) => {
