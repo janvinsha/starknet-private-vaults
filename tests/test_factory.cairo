@@ -1,250 +1,128 @@
-use openzeppelin_interfaces::erc20::{IERC20Dispatcher, IERC20DispatcherTrait};
-use openzeppelin_interfaces::ownable::{IOwnableDispatcher, IOwnableDispatcherTrait};
-use private_vaults::interfaces::vault::{
-    ICopyTradingVaultDispatcher, ICopyTradingVaultDispatcherTrait, IVaultAdminDispatcher,
-    IVaultAdminDispatcherTrait, IVaultTradingDispatcher, IVaultTradingDispatcherTrait,
-};
-use private_vaults::interfaces::vault_factory::{
-    IVaultFactoryDispatcher, IVaultFactoryDispatcherTrait,
-};
-use private_vaults::mocks::erc20::{IMockERC20Dispatcher, IMockERC20DispatcherTrait};
-use private_vaults::types::FeeConfig;
-use private_vaults::vault_factory::VaultFactory;
-use snforge_std::{
-    ContractClassTrait, DeclareResultTrait, EventSpyAssertionsTrait, declare, spy_events,
-    start_cheat_caller_address, stop_cheat_caller_address,
-};
-use starknet::{ClassHash, ContractAddress, SyscallResultTrait};
-use crate::utils::{ONE_USDC, alice, bob, default_fees, deploy, leader, setup};
+//! Anyone can open a vault; the factory checks the choices that are theirs to make.
 
-#[derive(Copy, Drop)]
-struct FactoryEnv {
-    factory: ContractAddress,
-    usdc: ContractAddress,
-    weth: ContractAddress,
-    strk: ContractAddress,
-    adapter: ContractAddress,
-    oracle: ContractAddress,
-}
+use private_vaults::interfaces::factory::{CreateVaultParams, IVaultFactoryDispatcherTrait};
+use private_vaults::interfaces::private_vault::IPrivateVaultDispatcherTrait;
+use private_vaults::nav_hash::nullifier_key_hash;
+use snforge_std::{start_cheat_caller_address, stop_cheat_caller_address};
+use starknet::ContractAddress;
+use crate::utils::{
+    Env, EnvTrait, POOL_KEY, alice, bob, default_guards, deploy_infrastructure, deploy_token,
+    no_fees,
+};
 
-fn vault_class() -> ClassHash {
-    *declare("CopyTradingVault").unwrap_syscall().contract_class().class_hash
-}
-
-fn deploy_factory(extra: Array<ContractAddress>) -> FactoryEnv {
-    // Reuse the standard test tokens, oracle and adapter.
-    let env = setup();
-    let mut calldata = array![];
-    vault_class().serialize(ref calldata);
-    env.usdc.serialize(ref calldata);
-    env.adapter.serialize(ref calldata);
-    env.oracle.serialize(ref calldata);
-    extra.serialize(ref calldata);
-    let factory = deploy("VaultFactory", calldata);
-    FactoryEnv {
-        factory,
-        usdc: env.usdc,
-        weth: env.weth,
-        strk: env.strk,
-        adapter: env.adapter,
-        oracle: env.oracle,
+fn params(env: @Env, guardian: ContractAddress, salt: felt252) -> CreateVaultParams {
+    CreateVaultParams {
+        name: "Alice Index",
+        symbol: "vfA",
+        asset: *env.usdc,
+        tokens: array![*env.weth].span(),
+        guardian,
+        nullifier_key_hash: nullifier_key_hash(POOL_KEY),
+        fee_config: no_fees(),
+        guards: default_guards(),
+        salt,
     }
 }
 
-fn setup_factory() -> FactoryEnv {
-    let env = setup();
-    let mut calldata = array![];
-    vault_class().serialize(ref calldata);
-    env.usdc.serialize(ref calldata);
-    env.adapter.serialize(ref calldata);
-    env.oracle.serialize(ref calldata);
-    array![env.weth, env.strk].serialize(ref calldata);
-    let factory = deploy("VaultFactory", calldata);
-    FactoryEnv {
-        factory,
-        usdc: env.usdc,
-        weth: env.weth,
-        strk: env.strk,
-        adapter: env.adapter,
-        oracle: env.oracle,
-    }
-}
-
-fn factory(env: FactoryEnv) -> IVaultFactoryDispatcher {
-    IVaultFactoryDispatcher { contract_address: env.factory }
-}
-
-fn create_as(
-    env: FactoryEnv, who: ContractAddress, name: ByteArray, fees: FeeConfig,
-) -> ContractAddress {
-    start_cheat_caller_address(env.factory, who);
-    let vault = factory(env).create_vault(name, "cvX", fees, 100);
-    stop_cheat_caller_address(env.factory);
+fn create_as(env: @Env, who: ContractAddress, params: CreateVaultParams) -> ContractAddress {
+    start_cheat_caller_address(*env.factory, who);
+    let vault = env.factory().create_vault(params);
+    stop_cheat_caller_address(*env.factory);
     vault
 }
 
 #[test]
-fn test_factory_stores_configuration() {
-    let env = setup_factory();
-    let f = factory(env);
-    assert_eq!(f.vault_class_hash(), vault_class());
-    assert_eq!(f.asset(), env.usdc);
-    assert_eq!(f.swap_adapter(), env.adapter);
-    assert_eq!(f.price_oracle(), env.oracle);
-    assert_eq!(f.extra_tokens(), array![env.weth, env.strk]);
-    assert_eq!(f.vault_count(), 0);
+fn test_anyone_creates_and_leads_a_vault() {
+    let env = deploy_infrastructure();
+    let a = create_as(@env, alice(), params(@env, bob(), 1));
+    let b = create_as(@env, bob(), params(@env, alice(), 1));
+    let a2 = create_as(@env, alice(), params(@env, bob(), 2));
+    assert_eq!(env.factory().vault_count(), 3);
+    assert_eq!(env.factory().vaults(0, 10), array![a, b, a2]);
+    assert_eq!(env.factory().vaults_of(alice()), array![a, a2]);
+    assert_eq!(env.factory().vaults_of(bob()), array![b]);
+    assert_eq!(env.factory().vault_at(1), b);
+    let vault = Env { vault: a, ..env }.vault();
+    assert_eq!(vault.leader(), alice());
+    assert_eq!(vault.guardian(), bob());
+    assert_eq!(vault.tracked_tokens(), array![env.usdc, env.weth]);
+    assert_eq!(vault.infrastructure(), (env.pool, env.anonymizer, env.guard, env.reporter));
 }
 
 #[test]
-fn test_any_wallet_creates_a_vault_and_leads_it() {
-    let env = setup_factory();
-    let vault = create_as(env, alice(), "Alice Momentum", default_fees());
-
-    let v = ICopyTradingVaultDispatcher { contract_address: vault };
-    assert_eq!(v.leader(), alice());
-    assert_eq!(v.treasury(), alice());
-    assert_eq!(v.asset(), env.usdc);
-    assert_eq!(v.swap_adapter(), env.adapter);
-    assert_eq!(v.price_oracle(), env.oracle);
-    assert_eq!(v.fee_config(), default_fees());
-    assert_eq!(v.max_slippage_bps(), 100);
-    assert_eq!(v.tracked_tokens(), array![env.usdc, env.weth, env.strk]);
-    // The factory keeps ownership, so nobody can change the vault later.
-    assert_eq!(IOwnableDispatcher { contract_address: vault }.owner(), env.factory);
-
-    let f = factory(env);
-    assert_eq!(f.vault_count(), 1);
-    assert_eq!(f.vaults(0, 10), array![vault]);
-    assert_eq!(f.vaults_of(alice()), array![vault]);
-    assert!(f.is_vault(vault));
-    assert!(!f.is_vault(env.usdc));
+fn test_factory_lists_what_it_shares() {
+    let env = deploy_infrastructure();
+    assert_eq!(env.factory().routers(), array![env.dex]);
+    assert_eq!(env.factory().infrastructure(), (env.pool, env.anonymizer, env.guard, env.reporter));
+    assert_eq!(env.factory().allowed_tokens().len(), 3);
 }
 
 #[test]
-fn test_each_leader_gets_its_own_vaults() {
-    let env = setup_factory();
-    let a1 = create_as(env, alice(), "A one", default_fees());
-    let b1 = create_as(env, bob(), "B one", default_fees());
-    let a2 = create_as(env, alice(), "A two", default_fees());
-
-    let f = factory(env);
-    assert_eq!(f.vault_count(), 3);
-    assert_eq!(f.vaults(0, 10), array![a1, b1, a2]);
-    assert_eq!(f.vaults(1, 1), array![b1]);
-    assert_eq!(f.vaults(5, 10), array![]);
-    assert_eq!(f.vaults_of(alice()), array![a1, a2]);
-    assert_eq!(f.vaults_of(bob()), array![b1]);
-    assert_eq!(f.vaults_of(leader()), array![]);
+#[should_panic(expected: 'Vault: leader is guardian')]
+fn test_leader_cannot_be_own_guardian() {
+    let env = deploy_infrastructure();
+    create_as(@env, alice(), params(@env, alice(), 1));
 }
 
 #[test]
-fn test_created_vault_runs_deposit_swap_and_redeem() {
-    let env = setup_factory();
-    let zero = FeeConfig { entry_fee_bps: 0, exit_fee_bps: 0, management_fee_bps: 0 };
-    let vault = create_as(env, alice(), "Alice", zero);
-    let v = ICopyTradingVaultDispatcher { contract_address: vault };
-
-    // Bob follows Alice.
-    let amount = 1_000 * ONE_USDC;
-    IMockERC20Dispatcher { contract_address: env.usdc }.mint(bob(), amount);
-    start_cheat_caller_address(env.usdc, bob());
-    IERC20Dispatcher { contract_address: env.usdc }.approve(vault, amount);
-    stop_cheat_caller_address(env.usdc);
-    start_cheat_caller_address(vault, bob());
-    let shares = v.deposit(amount, bob(), 0);
-    stop_cheat_caller_address(vault);
-    assert!(shares > 0);
-
-    // Alice trades as the leader.
-    start_cheat_caller_address(vault, alice());
-    let out = IVaultTradingDispatcher { contract_address: vault }
-        .execute_swap(env.usdc, env.weth, 400 * ONE_USDC, 0, array![].span());
-    stop_cheat_caller_address(vault);
-    assert!(out > 0);
-
-    // Bob leaves with his slice of both tokens.
-    start_cheat_caller_address(vault, bob());
-    v.redeem(shares, bob());
-    stop_cheat_caller_address(vault);
-    assert!(IERC20Dispatcher { contract_address: env.weth }.balance_of(bob()) > 0);
-    assert!(IERC20Dispatcher { contract_address: env.usdc }.balance_of(bob()) > 0);
-}
-
-#[test]
-#[should_panic(expected: 'Vault: caller is not leader')]
-fn test_only_the_creator_can_trade() {
-    let env = setup_factory();
-    let vault = create_as(env, alice(), "Alice", default_fees());
-    start_cheat_caller_address(vault, bob());
-    IVaultTradingDispatcher { contract_address: vault }
-        .execute_swap(env.usdc, env.weth, 1, 0, array![].span());
-}
-
-#[test]
-#[should_panic(expected: 'Caller is not the owner')]
-fn test_leader_cannot_change_terms_after_creation() {
-    let env = setup_factory();
-    let vault = create_as(env, alice(), "Alice", default_fees());
-    start_cheat_caller_address(vault, alice());
-    IVaultAdminDispatcher { contract_address: vault }.set_fee_config(default_fees());
-}
-
-#[test]
-#[should_panic(expected: 'Vault: fee too high')]
-fn test_fee_caps_apply_to_created_vaults() {
-    let env = setup_factory();
-    create_as(
-        env,
-        alice(),
-        "Greedy",
-        FeeConfig { entry_fee_bps: 501, exit_fee_bps: 0, management_fee_bps: 0 },
-    );
-}
-
-#[test]
-#[should_panic(expected: 'Vault: slippage bps too high')]
-fn test_slippage_cap_applies_to_created_vaults() {
-    let env = setup_factory();
-    start_cheat_caller_address(env.factory, alice());
-    factory(env).create_vault("Loose", "cvL", default_fees(), 1_001);
-}
-
-#[test]
-#[should_panic(expected: 'Factory: bad name or symbol')]
-fn test_empty_name_is_rejected() {
-    let env = setup_factory();
-    create_as(env, alice(), "", default_fees());
+#[should_panic(expected: 'Vault: token not allowed')]
+fn test_only_listed_tokens() {
+    let env = deploy_infrastructure();
+    let other = deploy_token("Other", "OTH", 18);
+    let mut p = params(@env, bob(), 1);
+    p.tokens = array![other].span();
+    create_as(@env, alice(), p);
 }
 
 #[test]
 #[should_panic(expected: 'Vault: token already allowed')]
-fn test_factory_rejects_duplicate_tokens() {
-    let env = setup();
-    deploy_factory(array![env.weth, env.weth]);
+fn test_asset_not_listed_twice() {
+    let env = deploy_infrastructure();
+    let mut p = params(@env, bob(), 1);
+    p.tokens = array![env.usdc].span();
+    create_as(@env, alice(), p);
 }
 
 #[test]
-fn test_create_emits_event() {
-    let env = setup_factory();
-    let mut spy = spy_events();
-    let vault = create_as(env, alice(), "Alice", default_fees());
-    spy
-        .assert_emitted(
-            @array![
-                (
-                    env.factory,
-                    VaultFactory::Event::VaultCreated(
-                        VaultFactory::VaultCreated {
-                            vault,
-                            leader: alice(),
-                            index: 0,
-                            name: "Alice",
-                            symbol: "cvX",
-                            fee_config: default_fees(),
-                            max_slippage_bps: 100,
-                        },
-                    ),
-                ),
-            ],
-        );
+#[should_panic(expected: 'Vault: zero pool key hash')]
+fn test_needs_a_pool_key() {
+    let env = deploy_infrastructure();
+    let mut p = params(@env, bob(), 1);
+    p.nullifier_key_hash = 0;
+    create_as(@env, alice(), p);
+}
+
+#[test]
+#[should_panic(expected: 'Vault: fee too high')]
+fn test_fee_limits() {
+    let env = deploy_infrastructure();
+    let mut p = params(@env, bob(), 1);
+    p.fee_config.management_fee_bps = 501;
+    create_as(@env, alice(), p);
+}
+
+#[test]
+#[should_panic(expected: 'Vault: guard out of range')]
+fn test_guard_limits() {
+    let env = deploy_infrastructure();
+    let mut p = params(@env, bob(), 1);
+    p.guards.max_slippage_bps = 0;
+    create_as(@env, alice(), p);
+}
+
+#[test]
+#[should_panic(expected: 'Factory: bad name or symbol')]
+fn test_needs_a_name() {
+    let env = deploy_infrastructure();
+    let mut p = params(@env, bob(), 1);
+    p.name = "";
+    create_as(@env, alice(), p);
+}
+
+#[test]
+#[should_panic(expected: 'Factory: salt already used')]
+fn test_same_leader_and_salt_twice_fails() {
+    let env = deploy_infrastructure();
+    create_as(@env, alice(), params(@env, bob(), 1));
+    create_as(@env, alice(), params(@env, bob(), 1));
 }

@@ -1,24 +1,22 @@
-//! Copy-trading vaults for Starknet.
+//! Veilfund: private copy-trading vaults on Starknet's STRK20 privacy pool.
 //!
-//! Depositors pool a base asset into a vault, a designated leader trades the pool across a
-//! small allow-list of tokens, and every share holder owns a pro-rata slice of the result.
-//!
-//! `vault` is the original public vault. `private_vault`, `vault_account` and `anonymizer`
-//! are the private version, whose holdings live as notes in the live STRK20 privacy pool, and
-//! `nav_reporter` proves what those notes are worth.
+//! Four contracts. `private_vault` is a vault: it is the pool user itself, so its holdings are
+//! notes nobody else can open, and it approves only pool transactions that keep its money in its
+//! own notes, its own balance or fair-priced trades. `factory` lets anyone create one and lists
+//! them. `nav_reporter` proves a vault's NAV from the pool's storage, and `trade_guard` checks
+//! each trade's price at execution.
 
-pub mod anonymizer;
+pub mod approval;
 pub mod constants;
 pub mod errors;
+pub mod factory;
 pub mod interfaces;
 pub mod math;
 pub mod mocks;
 pub mod nav_hash;
 pub mod nav_reporter;
-pub mod oracles;
+pub mod prices;
 pub mod private_vault;
 pub mod strk20;
+pub mod trade_guard;
 pub mod types;
-pub mod vault;
-pub mod vault_account;
-pub mod vault_factory;

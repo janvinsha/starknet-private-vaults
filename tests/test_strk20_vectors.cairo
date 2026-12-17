@@ -22,18 +22,13 @@ fn addr(value: felt252) -> ContractAddress {
 fn tokens() -> Span<TokenSnapshot> {
     array![
         TokenSnapshot {
-            token: addr(0x1),
-            scale: 1_000_000,
-            price: 1_000_000,
-            vault_balance: 500_000_000,
-            account_balance: 100_000_000,
+            token: addr(0x1), scale: 1_000_000, price: 1_000_000, vault_balance: 600_000_000,
         },
         TokenSnapshot {
             token: addr(TOKEN),
             scale: 1_000_000_000_000_000_000,
             price: 3_000_000_000,
             vault_balance: 0,
-            account_balance: 0,
         },
     ]
         .span()
@@ -66,9 +61,9 @@ fn test_pool_hashes_match_typescript() {
 #[test]
 fn test_nav_output_matches_typescript() {
     let th = tokens_hash(tokens());
-    assert_eq!(th, 0x6d4b07f641c8db7e80341bd47a4acc34adb0c0fd60bc6e8be65b82476e542ed);
+    assert_eq!(th, 0x4db39f6ef8db73327b6613dfd978f8631d7d1d262284a08420b0bc2289d547e);
     let sh = snapshot_hash(2, 2_000_000_000, th);
-    assert_eq!(sh, 0x6291b34bad554d38e77b6ec25ce87fe6d34fffd421dc11cca94b18ba381d529);
+    assert_eq!(sh, 0x7393825deabcbb2c61c0a6e2822953fd768725e1c7366c45fdc01e8c649130a);
     // 600 USDC public plus a 250 USDC note, and 0.5 WETH in a note at $3,000.
     let totals = array![850_000_000_u256, 500_000_000_000_000_000_u256];
     let output = nav_output(
@@ -80,13 +75,13 @@ fn test_nav_output_matches_typescript() {
         nullifier_key_hash(KEY),
     );
     let expected = array![
-        0xa017, 0x2, 0x6291b34bad554d38e77b6ec25ce87fe6d34fffd421dc11cca94b18ba381d529, 0x8c122780,
+        0xa017, 0x2, 0x7393825deabcbb2c61c0a6e2822953fd768725e1c7366c45fdc01e8c649130a, 0x8c122780,
         0x0, 0x61486ad824355eb32da28c2597f52a6ef67bcb53d789e75fd01906318b5fee0,
         0x1fef28bf829c5488392ba0817d66b3b9844e4f8d33f9ca9487bcd6c703567be,
     ];
     assert_eq!(output, expected);
     assert_eq!(
         message_hash(addr(0xbeef), output.span()),
-        0x6b8d02ef625e8b310789a3eebd9070aeb3cbeda41337235e71f006728a44cb0,
+        0x72532a88e6c5b276efffb8e82217c969c4173c42761f5b9ee05a8ee91d1d02b,
     );
 }

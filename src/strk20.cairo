@@ -1,16 +1,20 @@
-//! Types, hashes and views of STRK20, Starknet's privacy pool.
+//! Types, hashes and views of STRK20, Starknet's privacy pool, and its shadow account anonymizer.
 //!
-//! Everything here mirrors StarkWare's `privacy` package (github.com/starkware-libs/
-//! starknet-privacy, `packages/privacy`), so that the vault talks to the live pool directly:
+//! Everything here mirrors StarkWare's `privacy` and `shadow_account_anonymizer` packages
+//! (github.com/starkware-libs/starknet-privacy), so the vault talks to the live contracts
+//! directly:
 //!
-//! - `objects`: the structs the pool exchanges with anonymizers and stores per note, with the
-//!   same field order, so Serde and storage encodings match.
-//! - `hashes`: the pool's note id, nullifier, channel marker and amount encryption hashes.
-//! - `pool`: the subset of the pool's read-only `IViews` interface the vault uses.
+//! - `actions`: the client actions a vault signs, with the pool's field and variant order.
+//! - `objects`: the structs the pool stores per note.
+//! - `hashes`: the pool's note id, nullifier, channel and amount encryption hashes.
+//! - `pool`: the subset of the pool's read-only `IViews` interface the NAV reporter uses.
 //! - `proof_facts`: the facts a virtual Starknet OS proof attaches to a transaction, which is how
-//!   the pool, and now the vault's NAV checkpoints, accept client-side proofs.
+//!   the pool, and the vault's NAV checkpoints, accept client-side proofs.
+//! - `shadow`: the anonymizer's open-note types and shadow account lookup.
 
+pub mod actions;
 pub mod hashes;
 pub mod objects;
 pub mod pool;
 pub mod proof_facts;
+pub mod shadow;

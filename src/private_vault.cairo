@@ -1,57 +1,90 @@
-//! A copy-trading vault whose holdings live as STRK20 privacy-pool notes.
+//! A private copy-trading vault on STRK20, Starknet's privacy pool.
 //!
-//! The vault contract never sees what the vault owns. It mints and burns shares, prices them
-//! from a NAV that a STARK proof ties to the vault's notes and public balances, keeps the public
-//! track record, and enforces the guards the chain can see: caps, NAV freshness, the leader's
-//! locked stake, the loss stop, a timelock on configuration and an escape hatch that turns the
-//! vault back into a public, in-kind vault if withdrawals stop being served.
+//! Depositors buy shares with the base asset. The vault itself is the pool user: its holdings
+//! are notes that only its pool key can open, so nobody outside sees what it owns or trades. The
+//! contract mints and burns shares, prices them from a NAV a STARK proof ties to the vault's
+//! notes (see `nav_reporter.cairo`), keeps the public track record, and enforces the guards the
+//! chain can see: caps, NAV freshness, the leader's locked stake, a permanent loss stop and an
+//! escape hatch that turns the vault into an in-kind vault if withdrawals stop being served.
 //!
-//! Notes are owned by a separate vault account (see `vault_account.cairo`), which needs both
-//! the leader's and the guardian's signature to move them.
+//! # Signature policy
+//!
+//! The pool lets an account validate its own transactions: before it runs a client transaction
+//! for the vault, it calls `is_custom_signature_valid` here. The vault approves only one shape, a
+//! single `compile_actions` call to its own pool with itself as the user and its own pool key,
+//! and only these actions:
+//!
+//! - Signed by the leader and the guardian together: register the viewing key, shield public
+//!   balances into notes (not in escape mode), move notes between the vault's own notes, unshield
+//!   to the vault's public balance, and trade.
+//! - Signed by either one alone: move notes between the vault's own notes and unshield to the
+//!   vault's public balance, so withdrawals and the escape hatch never depend on both.
+//!
+//! Every note, channel and open note must be to the vault itself. External invokes are refused.
+//! A trade withdraws the sold token to a fresh, undeployed shadow account of StarkWare's
+//! anonymizer, runs only DEX router calls between the shared trade guard's `begin` and `end`, and
+//! collects the bought token into one open note the same transaction creates for the vault. The
+//! vault also checks, before signing, that trading is allowed, that the trade is within its size
+//! limit, and that the leader's minimum output is within the slippage limit of Pragma's price.
+//! The guard checks again at execution, against live prices.
+//!
+//! So even the leader and the guardian together can only move the vault's money between its own
+//! notes, its own public balance and fair-priced trades.
 
 #[starknet::contract]
-pub mod PrivateCopyVault {
+pub mod PrivateVault {
     use core::num::traits::Zero;
-    use core::poseidon::poseidon_hash_span;
-    use openzeppelin_access::ownable::OwnableComponent;
     use openzeppelin_interfaces::erc20::{
         IERC20Dispatcher, IERC20DispatcherTrait, IERC20Metadata, IERC20MetadataDispatcher,
         IERC20MetadataDispatcherTrait,
     };
-    use openzeppelin_security::pausable::PausableComponent;
     use openzeppelin_security::reentrancyguard::ReentrancyGuardComponent;
     use openzeppelin_token::erc20::{
         ERC20Component, SafeERC20DispatcherImpl, SafeERC20DispatcherTrait,
     };
+    use starknet::account::Call;
     use starknet::storage::{
         Map, MutableVecTrait, StorageMapReadAccess, StorageMapWriteAccess, StoragePointerReadAccess,
         StoragePointerWriteAccess, Vec, VecTrait,
     };
     use starknet::{
-        ContractAddress, get_block_number, get_block_timestamp, get_caller_address,
-        get_contract_address,
+        ContractAddress, VALIDATED, get_block_number, get_block_timestamp, get_caller_address,
+        get_contract_address, get_tx_info,
     };
+    use crate::approval::{actions_hash, approval_hash};
     use crate::constants::{
-        BPS_DENOMINATOR, DECIMALS_OFFSET, MAX_ENTRY_FEE_BPS, MAX_ESCAPE_DELAY,
-        MAX_ESCAPE_UNSHIELD_WINDOW, MAX_EXIT_FEE_BPS, MAX_LOSS_STOP_BPS, MAX_MANAGEMENT_FEE_BPS,
-        MAX_NAV_AGE, MAX_PAYOUT_TOLERANCE_BPS, MAX_TIMELOCK_DELAY, MAX_TRACKED_TOKENS,
-        MIN_TIMELOCK_DELAY,
+        BPS_DENOMINATOR, DECIMALS_OFFSET, ICUSTOM_SIGNATURE_VALIDATION_ID, MAX_TRACKED_TOKENS,
+        SRC5_ID,
     };
-    use crate::interfaces::price_oracle::{IPriceOracleDispatcher, IPriceOracleDispatcherTrait};
+    use crate::interfaces::account::{IAccountDispatcher, IAccountDispatcherTrait};
     use crate::interfaces::private_vault::{
-        IPrivateVault, IPrivateVaultAdmin, IPrivateVaultNav, IPrivateVaultOperations,
+        IPoolSigner, IPrivateVault, IPrivateVaultNav, IPrivateVaultOperations, VaultConfig,
     };
-    use crate::nav_hash::{TokenSnapshot, nav_output, snapshot_hash, tokens_hash};
+    use crate::nav_hash::{
+        TokenSnapshot, nav_output, nullifier_key_hash, snapshot_hash, tokens_hash,
+    };
+    use crate::prices::{Feed, OracleConfig, assert_valid_config, less_bps, quote};
+    use crate::strk20::actions::{ClientAction, ComputeAndInvokeInput, WithdrawInput, identity_key};
+    use crate::strk20::hashes::{channel_key, derive_public_key, note_id};
     use crate::strk20::proof_facts;
+    use crate::strk20::shadow::{
+        CollectPolicy, IShadowAccountAnonymizerDispatcher, IShadowAccountAnonymizerDispatcherTrait,
+        OpenNote, partial_commitment,
+    };
     use crate::types::{
-        Checkpoint, ConfigChange, FeeConfig, Guards, NavReport, NavSnapshot, TokenAmount,
-        TrackRecord, WithdrawalRequest, WithdrawalStatus,
+        Checkpoint, FeeConfig, Guards, NavReport, NavSnapshot, TokenAmount, TrackRecord,
+        WithdrawalRequest, WithdrawalStatus, assert_valid_fees, assert_valid_guards,
+        assert_valid_signers,
     };
     use crate::{errors, math};
 
+    /// Signature kinds. A signature is `[kind, expires, len, ...sig]`, with a second
+    /// `[len, ...sig]` for `JOINT`: the leader's first, then the guardian's.
+    pub const JOINT: felt252 = 0;
+    pub const LEADER_ALONE: felt252 = 1;
+    pub const GUARDIAN_ALONE: felt252 = 2;
+
     component!(path: ERC20Component, storage: erc20, event: ERC20Event);
-    component!(path: OwnableComponent, storage: ownable, event: OwnableEvent);
-    component!(path: PausableComponent, storage: pausable, event: PausableEvent);
     component!(
         path: ReentrancyGuardComponent, storage: reentrancy_guard, event: ReentrancyGuardEvent,
     );
@@ -61,16 +94,6 @@ pub mod PrivateCopyVault {
     #[abi(embed_v0)]
     impl ERC20CamelOnlyImpl = ERC20Component::ERC20CamelOnlyImpl<ContractState>;
     impl ERC20InternalImpl = ERC20Component::InternalImpl<ContractState>;
-
-    #[abi(embed_v0)]
-    impl OwnableTwoStepMixinImpl =
-        OwnableComponent::OwnableTwoStepMixinImpl<ContractState>;
-    impl OwnableInternalImpl = OwnableComponent::InternalImpl<ContractState>;
-
-    #[abi(embed_v0)]
-    impl PausableImpl = PausableComponent::PausableImpl<ContractState>;
-    impl PausableInternalImpl = PausableComponent::InternalImpl<ContractState>;
-
     impl ReentrancyGuardInternalImpl = ReentrancyGuardComponent::InternalImpl<ContractState>;
 
     #[storage]
@@ -78,28 +101,25 @@ pub mod PrivateCopyVault {
         #[substorage(v0)]
         erc20: ERC20Component::Storage,
         #[substorage(v0)]
-        ownable: OwnableComponent::Storage,
-        #[substorage(v0)]
-        pausable: PausableComponent::Storage,
-        #[substorage(v0)]
         reentrancy_guard: ReentrancyGuardComponent::Storage,
         asset: ContractAddress,
         share_decimals: u8,
         leader: ContractAddress,
         guardian: ContractAddress,
-        treasury: ContractAddress,
-        vault_account: ContractAddress,
-        price_oracle: ContractAddress,
+        pool: ContractAddress,
+        anonymizer: ContractAddress,
+        trade_guard: ContractAddress,
         nav_reporter: ContractAddress,
         nullifier_key_hash: felt252,
+        oracle: OracleConfig,
         fee_config: FeeConfig,
         guards: Guards,
-        timelock_delay: u64,
-        queued_changes: Map<felt252, u64>,
         last_fee_accrual: u64,
         tracked_tokens: Vec<ContractAddress>,
-        is_tracked: Map<ContractAddress, bool>,
+        feeds: Map<ContractAddress, Feed>,
         token_scale: Map<ContractAddress, u256>,
+        routers: Vec<ContractAddress>,
+        is_router: Map<ContractAddress, bool>,
         // NAV and track record.
         latest_snapshot: NavSnapshot,
         latest_proven_epoch: u64,
@@ -125,10 +145,6 @@ pub mod PrivateCopyVault {
         #[flat]
         ERC20Event: ERC20Component::Event,
         #[flat]
-        OwnableEvent: OwnableComponent::Event,
-        #[flat]
-        PausableEvent: PausableComponent::Event,
-        #[flat]
         ReentrancyGuardEvent: ReentrancyGuardComponent::Event,
         Deposit: Deposit,
         LeaderStaked: LeaderStaked,
@@ -138,15 +154,12 @@ pub mod PrivateCopyVault {
         EscapeTriggered: EscapeTriggered,
         UnshieldConfirmed: UnshieldConfirmed,
         InKindRedeemed: InKindRedeemed,
-        ReleasedToAccount: ReleasedToAccount,
         ManagementFeeAccrued: ManagementFeeAccrued,
         SnapshotTaken: SnapshotTaken,
         NavAccepted: NavAccepted,
         TradingHalted: TradingHalted,
-        ChangeQueued: ChangeQueued,
-        ChangeExecuted: ChangeExecuted,
-        ChangeCancelled: ChangeCancelled,
     }
+
 
     #[derive(Drop, PartialEq, Debug, starknet::Event)]
     pub struct Deposit {
@@ -212,12 +225,6 @@ pub mod PrivateCopyVault {
     }
 
     #[derive(Drop, PartialEq, Debug, starknet::Event)]
-    pub struct ReleasedToAccount {
-        pub token: ContractAddress,
-        pub amount: u256,
-    }
-
-    #[derive(Drop, PartialEq, Debug, starknet::Event)]
     pub struct ManagementFeeAccrued {
         pub shares: u256,
         pub elapsed: u64,
@@ -248,26 +255,6 @@ pub mod PrivateCopyVault {
         pub drawdown_bps: u16,
     }
 
-    #[derive(Drop, PartialEq, Debug, starknet::Event)]
-    pub struct ChangeQueued {
-        #[key]
-        pub id: felt252,
-        pub change: ConfigChange,
-        pub eta: u64,
-    }
-
-    #[derive(Drop, PartialEq, Debug, starknet::Event)]
-    pub struct ChangeExecuted {
-        #[key]
-        pub id: felt252,
-        pub change: ConfigChange,
-    }
-
-    #[derive(Drop, PartialEq, Debug, starknet::Event)]
-    pub struct ChangeCancelled {
-        #[key]
-        pub id: felt252,
-    }
 
     /// Shares the leader has locked as first-loss stake cannot leave the leader's balance,
     /// except in escape mode when every holder must be able to exit.
@@ -296,41 +283,76 @@ pub mod PrivateCopyVault {
     }
 
     #[constructor]
-    fn constructor(
-        ref self: ContractState,
-        name: ByteArray,
-        symbol: ByteArray,
-        asset: ContractAddress,
-        owner: ContractAddress,
-        leader: ContractAddress,
-        guardian: ContractAddress,
-        treasury: ContractAddress,
-        price_oracle: ContractAddress,
-        nav_reporter: ContractAddress,
-        nullifier_key_hash: felt252,
-        fee_config: FeeConfig,
-        guards: Guards,
-        timelock_delay: u64,
-    ) {
-        assert(asset.is_non_zero(), errors::ZERO_ADDRESS);
-        self.ownable.initializer(owner);
-        self.erc20.initializer(name, symbol);
+    fn constructor(ref self: ContractState, config: VaultConfig) {
+        let VaultConfig {
+            name,
+            symbol,
+            asset,
+            tokens,
+            leader,
+            guardian,
+            nullifier_key_hash,
+            fee_config,
+            guards,
+            pool,
+            anonymizer,
+            trade_guard,
+            nav_reporter,
+            oracle,
+            routers,
+        } = config;
+        assert(
+            asset.is_non_zero()
+                && leader.is_non_zero()
+                && guardian.is_non_zero()
+                && pool.is_non_zero()
+                && anonymizer.is_non_zero()
+                && trade_guard.is_non_zero()
+                && nav_reporter.is_non_zero(),
+            errors::ZERO_ADDRESS,
+        );
+        assert_valid_signers(leader, guardian, nullifier_key_hash);
+        assert_valid_config(oracle);
+        assert(tokens.len() != 0 && *tokens.at(0).token == asset, errors::TOKEN_NOT_ALLOWED);
+        assert(tokens.len().into() <= MAX_TRACKED_TOKENS, errors::TOO_MANY_TOKENS);
+        assert(routers.len() != 0, errors::NO_ROUTERS);
 
+        self.erc20.initializer(name, symbol);
         let asset_decimals = IERC20MetadataDispatcher { contract_address: asset }.decimals();
         self.share_decimals.write(asset_decimals + DECIMALS_OFFSET);
         self.asset.write(asset);
-        self._add_token(asset);
-
-        self._set_leader(leader);
-        self._set_guardian(guardian);
-        self._set_treasury(treasury);
-        self._set_price_oracle(price_oracle);
-        self._set_nav_reporter(nav_reporter);
+        self.leader.write(leader);
+        self.guardian.write(guardian);
+        self.pool.write(pool);
+        self.anonymizer.write(anonymizer);
+        self.trade_guard.write(trade_guard);
+        self.nav_reporter.write(nav_reporter);
         self.nullifier_key_hash.write(nullifier_key_hash);
+        self.oracle.write(oracle);
         self._set_fee_config(fee_config);
         self._set_guards(guards);
-        self._set_timelock_delay(timelock_delay);
         self.last_fee_accrual.write(get_block_timestamp());
+
+        for entry in tokens {
+            let token = *entry.token;
+            assert(token.is_non_zero() && *entry.pair_id != 0, errors::TOKEN_NOT_ALLOWED);
+            assert(self.feeds.read(token).pair_id == 0, errors::TOKEN_ALREADY_ALLOWED);
+            let decimals = IERC20MetadataDispatcher { contract_address: token }.decimals();
+            self.feeds.write(token, Feed { pair_id: *entry.pair_id, token_decimals: decimals });
+            self.token_scale.write(token, math::pow10(decimals));
+            self.tracked_tokens.push(token);
+            // The pool's `Deposit` pulls from the vault. Only a pool transaction the vault itself
+            // approves can contain a `Deposit` for the vault, so this allowance is safe.
+            IERC20Dispatcher { contract_address: token }
+                .approve(pool, core::num::traits::Bounded::MAX);
+        }
+        for router in routers {
+            assert((*router).is_non_zero(), errors::ZERO_ADDRESS);
+            if !self.is_router.read(*router) {
+                self.is_router.write(*router, true);
+                self.routers.push(*router);
+            }
+        }
     }
 
     /// Share metadata. Shares use the base asset's decimals plus `DECIMALS_OFFSET`.
@@ -372,7 +394,6 @@ pub mod PrivateCopyVault {
             shares
         }
 
-        // Intentionally not pausable: holders can always ask to leave.
         fn request_withdrawal(
             ref self: ContractState, shares: u256, receiver: ContractAddress,
         ) -> u64 {
@@ -439,8 +460,7 @@ pub mod PrivateCopyVault {
 
             // No management or exit fee in escape: holders did not choose to leave this way.
             let owner = get_caller_address();
-            let total_supply = self._total_supply();
-            let payouts = self._pro_rata_public(shares, total_supply);
+            let payouts = self._pro_rata_public(shares, self._total_supply());
             self.erc20.burn(owner, shares);
             for payout in payouts.span() {
                 if (*payout.amount).is_non_zero() {
@@ -469,18 +489,6 @@ pub mod PrivateCopyVault {
             self.guardian.read()
         }
 
-        fn treasury(self: @ContractState) -> ContractAddress {
-            self.treasury.read()
-        }
-
-        fn vault_account(self: @ContractState) -> ContractAddress {
-            self.vault_account.read()
-        }
-
-        fn price_oracle(self: @ContractState) -> ContractAddress {
-            self.price_oracle.read()
-        }
-
         fn fee_config(self: @ContractState) -> FeeConfig {
             self.fee_config.read()
         }
@@ -498,7 +506,31 @@ pub mod PrivateCopyVault {
         }
 
         fn is_token_allowed(self: @ContractState, token: ContractAddress) -> bool {
-            self.is_tracked.read(token)
+            self._is_tracked(token)
+        }
+
+        fn routers(self: @ContractState) -> Array<ContractAddress> {
+            let mut routers = array![];
+            for i in 0..self.routers.len() {
+                routers.append(self.routers.at(i).read());
+            }
+            routers
+        }
+
+        /// `(pool, anonymizer, trade_guard, nav_reporter)`.
+        fn infrastructure(
+            self: @ContractState,
+        ) -> (ContractAddress, ContractAddress, ContractAddress, ContractAddress) {
+            (
+                self.pool.read(),
+                self.anonymizer.read(),
+                self.trade_guard.read(),
+                self.nav_reporter.read(),
+            )
+        }
+
+        fn oracle(self: @ContractState) -> OracleConfig {
+            self.oracle.read()
         }
 
         fn leader_locked_shares(self: @ContractState) -> u256 {
@@ -520,7 +552,7 @@ pub mod PrivateCopyVault {
 
         fn preview_deposit(self: @ContractState, assets: u256) -> u256 {
             let entry_fee = math::bps_of_up(assets, self.fee_config.read().entry_fee_bps);
-            let (nav, supply) = self._price_basis();
+            let (nav, supply) = self._deposit_basis();
             math::assets_to_shares(assets - entry_fee, nav, supply)
         }
 
@@ -528,6 +560,11 @@ pub mod PrivateCopyVault {
             let exit_fee_shares = math::bps_of_up(shares, self.fee_config.read().exit_fee_bps);
             let (nav, supply) = self._price_basis();
             math::shares_to_assets(shares - exit_fee_shares, nav, supply)
+        }
+
+        fn quote(self: @ContractState, token: ContractAddress, amount: u256) -> u256 {
+            assert(self._is_tracked(token), errors::TOKEN_NOT_ALLOWED);
+            self._quote(token, amount, self.asset.read())
         }
 
         fn is_trading_allowed(self: @ContractState) -> bool {
@@ -552,7 +589,6 @@ pub mod PrivateCopyVault {
         fn snapshot(ref self: ContractState) -> NavSnapshot {
             self.reentrancy_guard.start();
             assert(!self.escape_mode.read(), errors::ESCAPE_MODE);
-            assert(self._is_nav_configured(), errors::NOT_CONFIGURED);
             let now = get_block_timestamp();
             let previous = self.latest_snapshot.read();
             if previous.epoch != 0 {
@@ -688,7 +724,7 @@ pub mod PrivateCopyVault {
             let asset = self.asset.read();
             let mut paid_value = 0;
             for payout in payouts {
-                assert(self.is_tracked.read(*payout.token), errors::TOKEN_NOT_ALLOWED);
+                assert(self._is_tracked(*payout.token), errors::TOKEN_NOT_ALLOWED);
                 paid_value += self._quote(*payout.token, *payout.amount, asset);
             }
             assert(paid_value >= owed, errors::UNDERPAID);
@@ -702,7 +738,7 @@ pub mod PrivateCopyVault {
             self.withdrawals.write(request_id, request);
             let vault = get_contract_address();
             if exit_fee_shares.is_non_zero() {
-                self.erc20._transfer(vault, self.treasury.read(), exit_fee_shares);
+                self.erc20._transfer(vault, self.leader.read(), exit_fee_shares);
             }
             if net_shares.is_non_zero() {
                 self.erc20.burn(vault, net_shares);
@@ -731,19 +767,6 @@ pub mod PrivateCopyVault {
             self.reentrancy_guard.end();
         }
 
-        fn release_to_account(ref self: ContractState, token: ContractAddress, amount: u256) {
-            self.reentrancy_guard.start();
-            self._assert_guardian();
-            assert(!self.escape_mode.read(), errors::ESCAPE_MODE);
-            assert(self.is_tracked.read(token), errors::TOKEN_NOT_ALLOWED);
-            assert(amount.is_non_zero(), errors::ZERO_AMOUNT);
-            let account = self.vault_account.read();
-            assert(account.is_non_zero(), errors::NO_ACCOUNT);
-            IERC20Dispatcher { contract_address: token }.assert_transfer(account, amount);
-            self.emit(ReleasedToAccount { token, amount });
-            self.reentrancy_guard.end();
-        }
-
         fn confirm_unshield_complete(ref self: ContractState) {
             self._assert_guardian();
             assert(self.escape_mode.read(), errors::NOT_ESCAPE_MODE);
@@ -752,68 +775,349 @@ pub mod PrivateCopyVault {
         }
     }
 
+    /// What the pool calls before it runs a client transaction for the vault. See the module
+    /// documentation for the policy.
     #[abi(embed_v0)]
-    impl PrivateVaultAdminImpl of IPrivateVaultAdmin<ContractState> {
-        fn propose_change(ref self: ContractState, change: ConfigChange) -> felt252 {
-            self.ownable.assert_only_owner();
-            let id = change_id(change);
-            assert(self.queued_changes.read(id) == 0, errors::ALREADY_QUEUED);
-            let eta = get_block_timestamp() + self.timelock_delay.read();
-            self.queued_changes.write(id, eta);
-            self.emit(ChangeQueued { id, change, eta });
-            id
+    impl PoolSignerImpl of IPoolSigner<ContractState> {
+        fn is_custom_signature_valid(
+            self: @ContractState,
+            calls: Span<Call>,
+            additional_data: Span<felt252>,
+            signature: Span<felt252>,
+        ) -> felt252 {
+            let vault = get_contract_address();
+            assert(calls.len() == 1, errors::NOT_POOL_CALL);
+            let call = *calls.at(0);
+            assert(
+                call.to == self.pool.read() && call.selector == selector!("compile_actions"),
+                errors::NOT_POOL_CALL,
+            );
+
+            // `compile_actions(user_addr, user_private_key, actions)`.
+            let calldata = call.calldata;
+            assert(calldata.len() >= 2, errors::BAD_CALLDATA);
+            let user: ContractAddress = (*calldata.at(0)).try_into().expect(errors::BAD_CALLDATA);
+            assert(user == vault, errors::NOT_THIS_VAULT);
+            let key = *calldata.at(1);
+            assert(nullifier_key_hash(key) == self.nullifier_key_hash.read(), errors::WRONG_KEY);
+            let encoded = calldata.slice(2, calldata.len() - 2);
+            let mut reader = encoded;
+            let actions: Span<ClientAction> = Serde::deserialize(ref reader)
+                .expect(errors::BAD_CALLDATA);
+            assert(reader.len() == 0, errors::BAD_CALLDATA);
+
+            let kind = self._verify_signers(actions_hash(encoded), signature);
+            if kind == JOINT {
+                self._check_joint(vault, key, actions);
+            } else {
+                self._check_solo(vault, key, actions);
+            }
+            VALIDATED
         }
 
-        fn execute_change(ref self: ContractState, change: ConfigChange) {
-            self.ownable.assert_only_owner();
-            let id = change_id(change);
-            let eta = self.queued_changes.read(id);
-            assert(eta != 0, errors::NOT_QUEUED);
-            assert(get_block_timestamp() >= eta, errors::TIMELOCK_ACTIVE);
-            self.queued_changes.write(id, 0);
-            self._apply_change(change);
-            self.emit(ChangeExecuted { id, change });
+        fn is_valid_signature(
+            self: @ContractState, hash: felt252, signature: Array<felt252>,
+        ) -> felt252 {
+            0
         }
 
-        fn cancel_change(ref self: ContractState, change: ConfigChange) {
-            self.ownable.assert_only_owner();
-            let id = change_id(change);
-            assert(self.queued_changes.read(id) != 0, errors::NOT_QUEUED);
-            self.queued_changes.write(id, 0);
-            self.emit(ChangeCancelled { id });
-        }
-
-        fn change_eta(self: @ContractState, change: ConfigChange) -> u64 {
-            self.queued_changes.read(change_id(change))
-        }
-
-        fn timelock_delay(self: @ContractState) -> u64 {
-            self.timelock_delay.read()
-        }
-
-        fn initialize_vault_account(ref self: ContractState, vault_account: ContractAddress) {
-            self.ownable.assert_only_owner();
-            assert(self.vault_account.read().is_zero(), errors::ACCOUNT_ALREADY_SET);
-            assert(vault_account.is_non_zero(), errors::ZERO_ADDRESS);
-            self.vault_account.write(vault_account);
-        }
-
-        fn pause(ref self: ContractState) {
-            self.ownable.assert_only_owner();
-            self.pausable.pause();
-        }
-
-        fn unpause(ref self: ContractState) {
-            self.ownable.assert_only_owner();
-            self.pausable.unpause();
+        fn supports_interface(self: @ContractState, interface_id: felt252) -> bool {
+            interface_id == SRC5_ID || interface_id == ICUSTOM_SIGNATURE_VALIDATION_ID
         }
     }
 
-    /// Id of a queued change: the Poseidon hash of its Serde encoding.
-    fn change_id(change: ConfigChange) -> felt252 {
-        let mut data = array![];
-        change.serialize(ref data);
-        poseidon_hash_span(data.span())
+    #[generate_trait]
+    impl PolicyImpl of PolicyTrait {
+        /// Checks `[kind, expires, len, ...sig]` (and a second `[len, ...sig]` for `JOINT`) and
+        /// returns the kind. Each signer's account checks its own SNIP-12 approval of `actions`.
+        fn _verify_signers(
+            self: @ContractState, actions: felt252, signature: Span<felt252>,
+        ) -> felt252 {
+            let mut reader = signature;
+            let kind = *reader.pop_front().expect(errors::BAD_SIGNATURE);
+            let expires: u64 = (*reader.pop_front().expect(errors::BAD_SIGNATURE))
+                .try_into()
+                .expect(errors::BAD_SIGNATURE);
+            assert(get_block_timestamp() <= expires, errors::SIGNATURE_EXPIRED);
+            if kind == JOINT {
+                self._verify_signer(self.leader.read(), actions, expires, ref reader);
+                self._verify_signer(self.guardian.read(), actions, expires, ref reader);
+            } else if kind == LEADER_ALONE {
+                self._verify_signer(self.leader.read(), actions, expires, ref reader);
+            } else if kind == GUARDIAN_ALONE {
+                self._verify_signer(self.guardian.read(), actions, expires, ref reader);
+            } else {
+                core::panic_with_felt252(errors::BAD_SIGNATURE);
+            }
+            assert(reader.len() == 0, errors::BAD_SIGNATURE);
+            kind
+        }
+
+        fn _verify_signer(
+            self: @ContractState,
+            signer: ContractAddress,
+            actions: felt252,
+            expires: u64,
+            ref reader: Span<felt252>,
+        ) {
+            let len: u32 = (*reader.pop_front().expect(errors::BAD_SIGNATURE))
+                .try_into()
+                .expect(errors::BAD_SIGNATURE);
+            assert(len <= reader.len(), errors::BAD_SIGNATURE);
+            let sig = reader.slice(0, len);
+            reader = reader.slice(len, reader.len() - len);
+            let mut sig_array = array![];
+            sig_array.append_span(sig);
+            let hash = approval_hash(
+                get_tx_info().chain_id, signer, get_contract_address(), actions, expires,
+            );
+            let valid = IAccountDispatcher { contract_address: signer }
+                .is_valid_signature(hash, sig_array);
+            assert(valid == VALIDATED, errors::BAD_SIGNATURE);
+        }
+
+        /// Either signer alone may only move notes between the vault's own notes and unshield to
+        /// the vault's public balance.
+        fn _check_solo(
+            self: @ContractState, vault: ContractAddress, key: felt252, actions: Span<ClientAction>,
+        ) {
+            let public_key = derive_public_key(key);
+            for action in actions {
+                match *action {
+                    ClientAction::OpenChannel(input) => {
+                        assert(input.recipient_addr == vault, errors::NOT_TO_VAULT);
+                    },
+                    ClientAction::OpenSubchannel(input) => {
+                        self
+                            ._assert_own_note(
+                                vault,
+                                public_key,
+                                input.recipient_addr,
+                                input.recipient_public_key,
+                                input.token,
+                            );
+                    },
+                    ClientAction::CreateEncNote(input) => {
+                        self
+                            ._assert_own_note(
+                                vault,
+                                public_key,
+                                input.recipient_addr,
+                                input.recipient_public_key,
+                                input.token,
+                            );
+                    },
+                    ClientAction::UseNote(input) => {
+                        assert(self._is_tracked(input.token), errors::TOKEN_NOT_ALLOWED);
+                    },
+                    ClientAction::Withdraw(input) => {
+                        assert(input.to_addr == vault, errors::NOT_ALLOWED_SOLO);
+                        assert(self._is_tracked(input.token), errors::TOKEN_NOT_ALLOWED);
+                    },
+                    _ => core::panic_with_felt252(errors::NOT_ALLOWED_SOLO),
+                }
+            }
+        }
+
+        /// The leader and the guardian together: everything above, plus registering the viewing
+        /// key, shielding public balances and one trade.
+        fn _check_joint(
+            self: @ContractState, vault: ContractAddress, key: felt252, actions: Span<ClientAction>,
+        ) {
+            let public_key = derive_public_key(key);
+            let own_channel = channel_key(vault, key, vault, public_key);
+            let mut open_notes: Array<felt252> = array![];
+            let mut trade_in: Option<WithdrawInput> = Option::None;
+            let mut trade: Option<ComputeAndInvokeInput> = Option::None;
+            for action in actions {
+                match *action {
+                    ClientAction::SetViewingKey(_) => {},
+                    ClientAction::OpenChannel(input) => {
+                        assert(input.recipient_addr == vault, errors::NOT_TO_VAULT);
+                    },
+                    ClientAction::OpenSubchannel(input) => {
+                        self
+                            ._assert_own_note(
+                                vault,
+                                public_key,
+                                input.recipient_addr,
+                                input.recipient_public_key,
+                                input.token,
+                            );
+                    },
+                    ClientAction::CreateEncNote(input) => {
+                        self
+                            ._assert_own_note(
+                                vault,
+                                public_key,
+                                input.recipient_addr,
+                                input.recipient_public_key,
+                                input.token,
+                            );
+                    },
+                    ClientAction::CreateOpenNote(input) => {
+                        self
+                            ._assert_own_note(
+                                vault,
+                                public_key,
+                                input.recipient_addr,
+                                input.recipient_public_key,
+                                input.token,
+                            );
+                        open_notes.append(note_id(own_channel, input.token, input.index));
+                    },
+                    ClientAction::Deposit(input) => {
+                        assert(self._is_tracked(input.token), errors::TOKEN_NOT_ALLOWED);
+                        assert(!self.escape_mode.read(), errors::NO_SHIELD_IN_ESCAPE);
+                    },
+                    ClientAction::UseNote(input) => {
+                        assert(self._is_tracked(input.token), errors::TOKEN_NOT_ALLOWED);
+                    },
+                    ClientAction::Withdraw(input) => {
+                        assert(self._is_tracked(input.token), errors::TOKEN_NOT_ALLOWED);
+                        if input.to_addr != vault {
+                            assert(trade_in.is_none(), errors::ONE_TRADE);
+                            trade_in = Option::Some(input);
+                        }
+                    },
+                    ClientAction::InvokeExternal(_) => core::panic_with_felt252(
+                        errors::NO_EXTERNAL,
+                    ),
+                    ClientAction::ComputeAndInvoke(input) => {
+                        assert(
+                            input.contract_address == self.anonymizer.read(),
+                            errors::NOT_ANONYMIZER,
+                        );
+                        assert(trade.is_none(), errors::ONE_TRADE);
+                        trade = Option::Some(input);
+                    },
+                }
+            }
+            match (trade_in, trade) {
+                (Option::None, Option::None) => {},
+                (Option::Some(withdraw), Option::Some(invoke)) => {
+                    self._check_trade(vault, key, withdraw, invoke, open_notes.span());
+                },
+                _ => core::panic_with_felt252(errors::BAD_TRADE),
+            }
+        }
+
+        fn _assert_own_note(
+            self: @ContractState,
+            vault: ContractAddress,
+            public_key: felt252,
+            recipient: ContractAddress,
+            recipient_public_key: felt252,
+            token: ContractAddress,
+        ) {
+            assert(recipient == vault && recipient_public_key == public_key, errors::NOT_TO_VAULT);
+            assert(self._is_tracked(token), errors::TOKEN_NOT_ALLOWED);
+        }
+
+        /// A trade sells `withdraw.amount` of `withdraw.token` from a fresh shadow account and
+        /// collects what it buys into an open note of the vault's.
+        fn _check_trade(
+            self: @ContractState,
+            vault: ContractAddress,
+            key: felt252,
+            withdraw: WithdrawInput,
+            invoke: ComputeAndInvokeInput,
+            open_notes: Span<felt252>,
+        ) {
+            assert(self._is_trading_allowed(), errors::TRADING_NOT_ALLOWED);
+
+            // The shadow account must be the fresh one the anonymizer will deploy for this call.
+            let compute = invoke.compute_additional_data;
+            assert(compute.len() == 2, errors::BAD_SHADOW);
+            let anonymizer = self.anonymizer.read();
+            let nonce: u64 = (*compute.at(1)).try_into().expect(errors::BAD_SHADOW);
+            let partial = partial_commitment(identity_key(vault, key, anonymizer), *compute.at(0));
+            let shadows = IShadowAccountAnonymizerDispatcher { contract_address: anonymizer }
+                .get_shadow_accounts(partial, nonce, nonce + 1, false);
+            assert(shadows.len() == 1, errors::BAD_SHADOW);
+            let shadow = *shadows.at(0);
+            assert(
+                !shadow.is_deployed && shadow.nonce == nonce && shadow.address == withdraw.to_addr,
+                errors::BAD_SHADOW,
+            );
+
+            // What the shadow account runs, and where its proceeds go.
+            let mut reader = invoke.invoke_additional_data;
+            let (calls, notes): (Array<Call>, Span<OpenNote>) = Serde::deserialize(ref reader)
+                .expect(errors::BAD_TRADE);
+            assert(reader.len() == 0, errors::BAD_TRADE);
+            let (token_in, token_out, min_out) = self._check_calls(calls.span());
+            assert(token_in == withdraw.token, errors::BAD_GUARD_CALLS);
+            assert(self._is_tracked(token_out) && token_out != token_in, errors::TOKEN_NOT_ALLOWED);
+
+            assert(notes.len() == 1, errors::BAD_OPEN_NOTE);
+            let note = *notes.at(0);
+            let mut created = false;
+            for id in open_notes {
+                if *id == note.note_id {
+                    created = true;
+                }
+            }
+            assert(
+                created && note.token == token_out && note.collect_policy == CollectPolicy::All,
+                errors::BAD_OPEN_NOTE,
+            );
+
+            // Size and price, against what the chain can see now. The guard checks again live.
+            let amount_in: u256 = withdraw.amount.into();
+            let asset = self.asset.read();
+            let (nav, _) = self._price_basis();
+            let guards = self.guards.read();
+            assert(
+                self._quote(token_in, amount_in, asset)
+                    * BPS_DENOMINATOR <= nav
+                    * guards.max_trade_bps.into(),
+                errors::TRADE_TOO_BIG,
+            );
+            let fair_out = self._quote(token_in, amount_in, token_out);
+            assert(min_out >= less_bps(fair_out, guards.max_slippage_bps), errors::MIN_OUT_TOO_LOW);
+        }
+
+        /// `begin(token_in, token_out)`, router calls and approvals to routers, `end(min_out)`.
+        fn _check_calls(
+            self: @ContractState, calls: Span<Call>,
+        ) -> (ContractAddress, ContractAddress, u256) {
+            assert(calls.len() >= 3, errors::BAD_GUARD_CALLS);
+            let guard = self.trade_guard.read();
+            let first = *calls.at(0);
+            let last = *calls.at(calls.len() - 1);
+            assert(
+                first.to == guard
+                    && first.selector == selector!("begin")
+                    && last.to == guard
+                    && last.selector == selector!("end"),
+                errors::BAD_GUARD_CALLS,
+            );
+            let mut reader = first.calldata;
+            let (token_in, token_out): (ContractAddress, ContractAddress) = Serde::deserialize(
+                ref reader,
+            )
+                .expect(errors::BAD_GUARD_CALLS);
+            assert(reader.len() == 0, errors::BAD_GUARD_CALLS);
+            let mut reader = last.calldata;
+            let min_out: u256 = Serde::deserialize(ref reader).expect(errors::BAD_GUARD_CALLS);
+            assert(reader.len() == 0, errors::BAD_GUARD_CALLS);
+
+            for call in calls.slice(1, calls.len() - 2) {
+                let call = *call;
+                if self.is_router.read(call.to) {
+                    continue;
+                }
+                assert(
+                    call.to == token_in && call.selector == selector!("approve"), errors::BAD_ROUTE,
+                );
+                let mut reader = call.calldata;
+                let (spender, _amount): (ContractAddress, u256) = Serde::deserialize(ref reader)
+                    .expect(errors::BAD_ROUTE);
+                assert(reader.len() == 0 && self.is_router.read(spender), errors::BAD_ROUTE);
+            }
+            (token_in, token_out, min_out)
+        }
     }
 
     #[generate_trait]
@@ -826,13 +1130,16 @@ pub mod PrivateCopyVault {
             assert(get_caller_address() == self.guardian.read(), errors::NOT_GUARDIAN);
         }
 
+        fn _is_tracked(self: @ContractState, token: ContractAddress) -> bool {
+            self.feeds.read(token).pair_id != 0
+        }
+
         fn _pending_request(self: @ContractState, request_id: u64) -> WithdrawalRequest {
             assert(request_id < self.withdrawal_count.read(), errors::BAD_REQUEST);
             let request = self.withdrawals.read(request_id);
             assert(request.status == WithdrawalStatus::Pending, errors::NOT_PENDING);
             request
         }
-
         fn _deposit(
             ref self: ContractState,
             assets: u256,
@@ -840,13 +1147,12 @@ pub mod PrivateCopyVault {
             min_shares: u256,
             apply_depositor_cap: bool,
         ) -> u256 {
-            self.pausable.assert_not_paused();
             assert(!self.escape_mode.read(), errors::ESCAPE_MODE);
             assert(assets.is_non_zero(), errors::ZERO_AMOUNT);
             assert(receiver.is_non_zero(), errors::ZERO_ADDRESS);
             self._accrue_management_fee();
 
-            let (nav, supply) = self._price_basis();
+            let (nav, supply) = self._deposit_basis();
             // Before the first proof nothing has been traded, so the opening price holds.
             // After it, deposits need a recent NAV.
             if self.checkpoints.len() != 0 {
@@ -863,7 +1169,8 @@ pub mod PrivateCopyVault {
             let guards = self.guards.read();
             let epoch = self.latest_snapshot.read().epoch;
             if guards.vault_deposit_cap.is_non_zero() {
-                let projected = nav + self._deposits_since_checkpoint() + net_assets;
+                let (proven_nav, _) = self._price_basis();
+                let projected = proven_nav + self._deposits_since_checkpoint() + net_assets;
                 assert(projected <= guards.vault_deposit_cap, errors::VAULT_CAP);
             }
             self.deposits_in_epoch.write(epoch, self.deposits_in_epoch.read(epoch) + net_assets);
@@ -879,7 +1186,7 @@ pub mod PrivateCopyVault {
             let asset = IERC20Dispatcher { contract_address: self.asset.read() };
             asset.assert_transfer_from(sender, get_contract_address(), net_assets);
             if entry_fee.is_non_zero() {
-                asset.assert_transfer_from(sender, self.treasury.read(), entry_fee);
+                asset.assert_transfer_from(sender, self.leader.read(), entry_fee);
             }
             self.erc20.mint(receiver, shares);
             self.emit(Deposit { sender, receiver, assets, entry_fee, shares, epoch });
@@ -898,6 +1205,16 @@ pub mod PrivateCopyVault {
         }
 
         /// Net deposits made after the latest checkpoint's snapshot, which its NAV excludes.
+        /// What a deposit is priced against. Before the first proven NAV the vault can't have
+        /// traded (trading needs a fresh NAV), so it is worth exactly what was deposited, net of
+        /// entry fees, and every early depositor gets the opening price.
+        fn _deposit_basis(self: @ContractState) -> (u256, u256) {
+            if self.checkpoints.len() == 0 {
+                return (self._deposits_since_checkpoint(), self._total_supply());
+            }
+            self._price_basis()
+        }
+
         fn _deposits_since_checkpoint(self: @ContractState) -> u256 {
             let count = self.checkpoints.len();
             let mut epoch = if count == 0 {
@@ -923,14 +1240,8 @@ pub mod PrivateCopyVault {
             get_block_timestamp() <= checkpoint.timestamp + self.guards.read().max_nav_age
         }
 
-        fn _is_nav_configured(self: @ContractState) -> bool {
-            self.vault_account.read().is_non_zero()
-                && self.nav_reporter.read().is_non_zero()
-                && self.nullifier_key_hash.read() != 0
-        }
-
         fn _is_trading_allowed(self: @ContractState) -> bool {
-            if self.pausable.is_paused() || self.trading_halted.read() || self.escape_mode.read() {
+            if self.trading_halted.read() || self.escape_mode.read() {
                 return false;
             }
             if !self._is_nav_fresh() {
@@ -966,7 +1277,6 @@ pub mod PrivateCopyVault {
         fn _token_snapshots(self: @ContractState) -> Span<TokenSnapshot> {
             let asset = self.asset.read();
             let vault = get_contract_address();
-            let account = self.vault_account.read();
             let mut tokens = array![];
             for i in 0..self.tracked_tokens.len() {
                 let token = self.tracked_tokens.at(i).read();
@@ -979,7 +1289,6 @@ pub mod PrivateCopyVault {
                             scale,
                             price: self._quote(token, scale, asset),
                             vault_balance: erc20.balance_of(vault),
-                            account_balance: erc20.balance_of(account),
                         },
                     );
             }
@@ -1017,7 +1326,7 @@ pub mod PrivateCopyVault {
             }
         }
 
-        /// Values `amount` of `token` in units of `quote_token`.
+        /// Values `amount` of `token` in units of `quote_token`, at Pragma's prices.
         fn _quote(
             self: @ContractState,
             token: ContractAddress,
@@ -1027,8 +1336,7 @@ pub mod PrivateCopyVault {
             if token == quote_token || amount.is_zero() {
                 return amount;
             }
-            IPriceOracleDispatcher { contract_address: self.price_oracle.read() }
-                .quote(token, amount, quote_token)
+            quote(self.oracle.read(), self.feeds.read(token), amount, self.feeds.read(quote_token))
         }
 
         /// Each tracked token's public balance share for `shares` out of `total_supply`.
@@ -1061,139 +1369,21 @@ pub mod PrivateCopyVault {
             );
             self.last_fee_accrual.write(now);
             if shares.is_non_zero() {
-                self.erc20.mint(self.treasury.read(), shares);
+                self.erc20.mint(self.leader.read(), shares);
                 self.emit(ManagementFeeAccrued { shares, elapsed: now - last });
             }
             shares
         }
 
-        fn _apply_change(ref self: ContractState, change: ConfigChange) {
-            match change {
-                ConfigChange::SetLeader(leader) => {
-                    // The outgoing leader's stake is released; the new leader stakes afresh.
-                    self.leader_locked_shares.write(0);
-                    self._set_leader(leader);
-                },
-                ConfigChange::SetGuardian(guardian) => self._set_guardian(guardian),
-                ConfigChange::SetTreasury(treasury) => {
-                    self._accrue_management_fee();
-                    self._set_treasury(treasury);
-                },
-                ConfigChange::SetPriceOracle(oracle) => self._set_price_oracle(oracle),
-                ConfigChange::SetVaultAccount(account) => {
-                    assert(account.is_non_zero(), errors::ZERO_ADDRESS);
-                    self.vault_account.write(account);
-                },
-                ConfigChange::SetNavReporter(reporter) => self._set_nav_reporter(reporter),
-                ConfigChange::SetNullifierKeyHash(hash) => self.nullifier_key_hash.write(hash),
-                ConfigChange::SetFeeConfig(fee_config) => {
-                    // Charge the time elapsed so far at the old rate.
-                    self._accrue_management_fee();
-                    self._set_fee_config(fee_config);
-                },
-                ConfigChange::SetGuards(guards) => self._set_guards(guards),
-                ConfigChange::SetTimelockDelay(delay) => self._set_timelock_delay(delay),
-                ConfigChange::AddToken(token) => self._add_token(token),
-                ConfigChange::RemoveToken(token) => self._remove_token(token),
-                ConfigChange::ClearLossStop => {
-                    assert(self.trading_halted.read(), errors::NOT_HALTED);
-                    self.trading_halted.write(false);
-                    let mut record = self.track_record.read();
-                    record.high_water_mark_wad = record.latest_share_price_wad;
-                    record.drawdown_bps = 0;
-                    self.track_record.write(record);
-                },
-            }
-        }
-
-        fn _add_token(ref self: ContractState, token: ContractAddress) {
-            assert(token.is_non_zero(), errors::ZERO_ADDRESS);
-            assert(!self.is_tracked.read(token), errors::TOKEN_ALREADY_ALLOWED);
-            assert(self.tracked_tokens.len() < MAX_TRACKED_TOKENS, errors::TOO_MANY_TOKENS);
-            let decimals = IERC20MetadataDispatcher { contract_address: token }.decimals();
-            self.token_scale.write(token, math::pow10(decimals));
-            self.tracked_tokens.push(token);
-            self.is_tracked.write(token, true);
-        }
-
-        /// A token can only leave once nothing public holds it. Notes in a removed token would
-        /// make every later NAV proof fail, because the program refuses to price them, so the
-        /// guardian has to sell them first.
-        fn _remove_token(ref self: ContractState, token: ContractAddress) {
-            assert(token != self.asset.read(), errors::CANNOT_REMOVE_ASSET);
-            assert(self.is_tracked.read(token), errors::TOKEN_NOT_ALLOWED);
-            let erc20 = IERC20Dispatcher { contract_address: token };
-            let held = erc20.balance_of(get_contract_address())
-                + erc20.balance_of(self.vault_account.read());
-            assert(held.is_zero(), errors::TOKEN_HAS_BALANCE);
-
-            let last_index = self.tracked_tokens.len() - 1;
-            for i in 0..self.tracked_tokens.len() {
-                if self.tracked_tokens.at(i).read() == token {
-                    if i != last_index {
-                        let last_token = self.tracked_tokens.at(last_index).read();
-                        self.tracked_tokens.at(i).write(last_token);
-                    }
-                    break;
-                }
-            }
-            let _ = self.tracked_tokens.pop();
-            self.is_tracked.write(token, false);
-        }
-
-        fn _set_leader(ref self: ContractState, leader: ContractAddress) {
-            assert(leader.is_non_zero(), errors::ZERO_ADDRESS);
-            self.leader.write(leader);
-        }
-
-        fn _set_guardian(ref self: ContractState, guardian: ContractAddress) {
-            assert(guardian.is_non_zero(), errors::ZERO_ADDRESS);
-            self.guardian.write(guardian);
-        }
-
-        fn _set_treasury(ref self: ContractState, treasury: ContractAddress) {
-            assert(treasury.is_non_zero(), errors::ZERO_ADDRESS);
-            self.treasury.write(treasury);
-        }
-
-        fn _set_price_oracle(ref self: ContractState, price_oracle: ContractAddress) {
-            assert(price_oracle.is_non_zero(), errors::ZERO_ADDRESS);
-            self.price_oracle.write(price_oracle);
-        }
-
-        fn _set_nav_reporter(ref self: ContractState, nav_reporter: ContractAddress) {
-            assert(nav_reporter.is_non_zero(), errors::ZERO_ADDRESS);
-            self.nav_reporter.write(nav_reporter);
-        }
 
         fn _set_fee_config(ref self: ContractState, fee_config: FeeConfig) {
-            assert(fee_config.entry_fee_bps <= MAX_ENTRY_FEE_BPS, errors::FEE_TOO_HIGH);
-            assert(fee_config.exit_fee_bps <= MAX_EXIT_FEE_BPS, errors::FEE_TOO_HIGH);
-            assert(fee_config.management_fee_bps <= MAX_MANAGEMENT_FEE_BPS, errors::FEE_TOO_HIGH);
+            assert_valid_fees(fee_config);
             self.fee_config.write(fee_config);
         }
 
         fn _set_guards(ref self: ContractState, guards: Guards) {
-            assert(
-                guards.max_nav_age != 0 && guards.max_nav_age <= MAX_NAV_AGE, errors::BAD_GUARDS,
-            );
-            assert(guards.min_epoch_interval <= guards.max_nav_age, errors::BAD_GUARDS);
-            assert(guards.loss_stop_bps <= MAX_LOSS_STOP_BPS, errors::BAD_GUARDS);
-            assert(guards.min_leader_stake_bps.into() <= BPS_DENOMINATOR, errors::BAD_GUARDS);
-            assert(guards.payout_tolerance_bps <= MAX_PAYOUT_TOLERANCE_BPS, errors::BAD_GUARDS);
-            assert(
-                guards.escape_delay != 0 && guards.escape_delay <= MAX_ESCAPE_DELAY,
-                errors::BAD_GUARDS,
-            );
-            assert(guards.escape_unshield_window <= MAX_ESCAPE_UNSHIELD_WINDOW, errors::BAD_GUARDS);
+            assert_valid_guards(guards);
             self.guards.write(guards);
-        }
-
-        fn _set_timelock_delay(ref self: ContractState, delay: u64) {
-            assert(
-                delay >= MIN_TIMELOCK_DELAY && delay <= MAX_TIMELOCK_DELAY, errors::BAD_TIMELOCK,
-            );
-            self.timelock_delay.write(delay);
         }
     }
 }

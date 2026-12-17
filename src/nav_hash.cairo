@@ -16,10 +16,8 @@ pub struct TokenSnapshot {
     pub scale: u256,
     /// Value of `scale` units of the token, in base asset units.
     pub price: u256,
-    /// Balance held publicly by the vault contract.
+    /// Balance the vault holds publicly, outside the pool.
     pub vault_balance: u256,
-    /// Balance held publicly by the vault account.
-    pub account_balance: u256,
 }
 
 /// Appends a u256 as its low and high halves.
@@ -28,7 +26,7 @@ pub fn append_u256(ref data: Array<felt252>, value: u256) {
     data.append(value.high.into());
 }
 
-/// `poseidon(n, token_0, scale_0, price_0, vault_balance_0, account_balance_0, ...)`, with each
+/// `poseidon(n, token_0, scale_0, price_0, vault_balance_0, ...)`, with each
 /// u256 written as low then high.
 pub fn tokens_hash(tokens: Span<TokenSnapshot>) -> felt252 {
     let mut data = array![tokens.len().into()];
@@ -37,7 +35,6 @@ pub fn tokens_hash(tokens: Span<TokenSnapshot>) -> felt252 {
         append_u256(ref data, *entry.scale);
         append_u256(ref data, *entry.price);
         append_u256(ref data, *entry.vault_balance);
-        append_u256(ref data, *entry.account_balance);
     }
     poseidon_hash_span(data.span())
 }

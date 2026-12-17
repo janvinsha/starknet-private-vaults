@@ -1,12 +1,12 @@
 use starknet::ContractAddress;
 use crate::nav_hash::TokenSnapshot;
 
-/// One note the vault account owns in the pool, as the account's keys open it.
+/// One note the vault owns in the pool, as the vault's pool key opens it.
 #[derive(Copy, Drop, Debug, PartialEq, Serde)]
 pub struct NoteOpening {
     /// The address that opened the channel the note came through.
     pub sender: ContractAddress,
-    /// The channel's key, from the sender to the vault account.
+    /// The channel's key, from the sender to the vault.
     pub channel_key: felt252,
     /// Index into the snapshot's tokens.
     pub token_index: u32,
@@ -18,7 +18,7 @@ pub struct NoteOpening {
 #[derive(Drop, Debug, Serde)]
 pub struct NavReportInput {
     pub vault: ContractAddress,
-    /// The vault account's pool private key, which makes its nullifiers.
+    /// The vault's pool private key, which makes its nullifiers.
     pub owner_private_key: felt252,
     /// The snapshot's tokens: prices and public balances, checked against the snapshot hash.
     pub tokens: Span<TokenSnapshot>,

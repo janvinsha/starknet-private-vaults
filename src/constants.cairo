@@ -31,12 +31,6 @@ pub const VIRTUAL_SHARES: u256 = 1_000;
 /// Fixed-point unit for share prices.
 pub const WAD: u256 = 1_000_000_000_000_000_000;
 
-/// Shortest timelock a private vault accepts: one day.
-pub const MIN_TIMELOCK_DELAY: u64 = 86_400;
-
-/// Longest timelock a private vault accepts: thirty days.
-pub const MAX_TIMELOCK_DELAY: u64 = 2_592_000;
-
 /// A NAV can be at most this old before deposits stop: seven days.
 pub const MAX_NAV_AGE: u64 = 604_800;
 
@@ -51,3 +45,14 @@ pub const MAX_ESCAPE_DELAY: u64 = 1_209_600;
 
 /// In-kind redemption opens at most seven days after escape starts.
 pub const MAX_ESCAPE_UNSHIELD_WINDOW: u64 = 604_800;
+
+/// No single trade may sell more than the whole NAV.
+pub const MAX_TRADE_BPS: u16 = 10_000;
+
+/// SRC5's own interface id.
+pub const SRC5_ID: felt252 = 0x3f918d17e5ee77373b56385708f855659a07f75997f365cf87748628532a055;
+
+/// SRC5 id the STRK20 pool checks before asking an account to validate a signature itself:
+/// `selector!("is_custom_signature_valid")`.
+pub const ICUSTOM_SIGNATURE_VALIDATION_ID: felt252 =
+    0x2eb9faa4ce06e09879e93803798b87d22877b73964334356bf9e0d8cc22ded;

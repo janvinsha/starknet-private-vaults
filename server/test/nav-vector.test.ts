@@ -45,8 +45,8 @@ describe("STRK20 vectors", () => {
       ownerPrivateKey: key,
       holdingsSalt: 0x5n,
       tokens: [
-        { token: 0x1n, scale: 1_000_000n, price: 1_000_000n, vaultBalance: 500_000_000n, accountBalance: 100_000_000n },
-        { token, scale: 10n ** 18n, price: 3_000_000_000n, vaultBalance: 0n, accountBalance: 0n },
+        { token: 0x1n, scale: 1_000_000n, price: 1_000_000n, vaultBalance: 600_000_000n },
+        { token, scale: 10n ** 18n, price: 3_000_000_000n, vaultBalance: 0n },
       ],
       notes: [
         { sender, channelKey: ck, tokenIndex: 1, index: 0, amount: 5n * 10n ** 17n },

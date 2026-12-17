@@ -82,10 +82,9 @@ export interface TokenSnapshot {
   scale: bigint;
   price: bigint;
   vaultBalance: bigint;
-  accountBalance: bigint;
 }
 
-/** One note the vault account owns, as its keys open it. */
+/** One note the vault owns, as its pool key opens it. */
 export interface NoteOpening {
   sender: bigint;
   channelKey: bigint;
@@ -116,7 +115,7 @@ export function tokensHash(tokens: TokenSnapshot[]): bigint {
   const data: bigint[] = [BigInt(tokens.length)];
   for (const t of tokens) {
     data.push(t.token, ...u256(t.scale), ...u256(t.price));
-    data.push(...u256(t.vaultBalance), ...u256(t.accountBalance));
+    data.push(...u256(t.vaultBalance));
   }
   return poseidon(data);
 }
@@ -143,7 +142,7 @@ export function sortNotes(input: NavReportInput): OpenedNote[] {
 
 /** The reporter's seven output felts, computed here to check before proving. */
 export function expectedOutput(input: NavReportInput, snapshot: SnapshotInfo): bigint[] {
-  const totals = input.tokens.map((t) => t.vaultBalance + t.accountBalance);
+  const totals = input.tokens.map((t) => t.vaultBalance);
   for (const note of input.notes) {
     totals[note.tokenIndex] = totals[note.tokenIndex]! + note.amount;
   }
@@ -167,7 +166,7 @@ export function serializeNavReportInput(input: NavReportInput): string[] {
   const out: bigint[] = [input.vault, input.ownerPrivateKey, BigInt(input.tokens.length)];
   for (const t of input.tokens) {
     out.push(t.token, ...u256(t.scale), ...u256(t.price));
-    out.push(...u256(t.vaultBalance), ...u256(t.accountBalance));
+    out.push(...u256(t.vaultBalance));
   }
   const notes = sortNotes(input);
   out.push(BigInt(notes.length));
