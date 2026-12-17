@@ -82,7 +82,7 @@ export default function HomePage() {
 
       <Section eyebrow="Privacy, simply" title="Hide the strategy. Prove the numbers.">
         <p className="text-ink-2 -mt-2 mb-6 max-w-2xl leading-relaxed">
-          On a public vault every position is on chain, so anyone can copy the trader for free or front-run
+          When a trader&apos;s positions sit on chain in the open, anyone can copy them for free or front-run
           their next move. Veilfund keeps the strategy private and the numbers you need to trust public.
           Auditors and depositors can check the details with a viewing key.
         </p>

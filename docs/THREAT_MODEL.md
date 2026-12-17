@@ -1,58 +1,59 @@
 # Threat model
 
-What the private vault defends against, how, and what it does not cover. "Chain" means a
-check in a contract; "server" means a check in the strategy server, which an attacker who
-controls the guardian key can skip.
+What a private vault defends against, how, and what it does not cover. "Chain" means a check in a
+contract; "service" means a check in the guardian service, which whoever holds the guardian key
+can skip.
 
-## Assets and who could take them
+## Who could take what
 
-| Who | Wants to | Stopped by |
-| --- | --- | --- |
-| Outside observer | Learn holdings or trades | STRK20 notes; anonymizer only ever called by the pool; NAV output reveals only the total |
-| Leader | Trade at bad prices to an accomplice | Guardian co-signature (server guards); anonymizer oracle floor and size cap (chain); loss stop (chain) |
-| Leader | Exit before losses show | Locked stake can't move (chain) |
-| Leader + guardian together | Drain through bad trades | Anonymizer floor and cap bound each trade; loss stop halts after a proven drawdown; caps bound the total at risk. Not fully prevented. |
-| Guardian alone | Withhold withdrawals | Escape hatch after `escape_delay` (chain) |
-| Guardian alone | Overpay a friend's withdrawal | Payout must be within `payout_tolerance` of owed (chain) |
-| Prover | Overstate NAV | Every counted note read from the pool's storage at the snapshot block, owned and unspent; key pinned by hash (chain) |
-| Prover | Understate NAV | Not prevented by the proof. Guardian runs the prover; holdings commitment lets an auditor check later |
-| Depositor | Buy in at a stale price | Deposits need a fresh checkpoint (chain); forward pricing for withdrawals (chain) |
-| Depositor | Donate to skew share price | Virtual shares and assets offset (chain) |
-| Owner | Change rules under depositors | Timelock of at least a day, visible on chain |
-| Oracle failure | Mis-price snapshots or swaps | Pragma adapter checks staleness and source count (chain) |
+| Who                        | Wants to                        | Stopped by                                                                                                                                                |
+| -------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Outside observer           | Learn holdings or trades        | STRK20 notes; each trade runs from a fresh shadow account; the shared trade guard takes no vault address; NAV output reveals only the total               |
+| Leader                     | Trade at bad prices to a friend | Guardian co-signature (service); slippage limit against Pragma at signing and again at execution (chain); per-trade size limit (chain); loss stop (chain) |
+| Leader                     | Exit before losses show         | Locked stake can't be transferred or queued for withdrawal while the vault runs (chain)                                                                   |
+| Leader + guardian together | Drain through bad trades        | Every trade is bounded by the slippage and size limits; the loss stop halts trading for good. Each trade can still lose up to the slippage limit          |
+| Leader + guardian together | Send notes elsewhere            | The vault approves only actions whose notes, channels and withdrawals go to itself, plus one guarded trade; external invokes are refused (chain)          |
+| Guardian alone             | Withhold withdrawals            | Escape hatch after `escape_delay`; either signer alone can unshield to the vault (chain)                                                                  |
+| Guardian alone             | Overpay a friend's withdrawal   | Payout must be within `payout_tolerance` of what is owed (chain)                                                                                          |
+| Prover                     | Overstate NAV                   | Every counted note is read from pool storage at the snapshot block, owned and unspent; the key is pinned by hash (chain)                                  |
+| Prover                     | Understate NAV                  | Not prevented by the proof. The holdings commitment and the viewing key let an auditor check later                                                        |
+| Depositor                  | Buy in at a stale price         | Deposits need a fresh checkpoint after the first proof; withdrawals are priced forward (chain)                                                            |
+| Depositor                  | Donate to skew the share price  | Virtual shares and assets offset (chain)                                                                                                                  |
+| Anyone                     | Change a vault's rules          | Nothing changes after creation; the factory has no owner                                                                                                  |
+| Oracle failure             | Mis-price snapshots or trades   | Staleness and source-count checks stop the action instead of mispricing it (chain)                                                                        |
 
 ## Keys
 
-- **Leader key**: one half of the vault-account signature. Losing it alone moves nothing.
-- **Guardian key**: the other half, and the vault's operator role. Lives in the server. A
-  leaked guardian key with the leader's cooperation is the worst case above.
-- **Escape key**: optional third key that can only unshield and return funds in escape mode.
-- **Vault account pool key**: the key the vault account registered with the pool. It opens the
-  account's notes and makes their nullifiers, so it is needed to prove notes are unspent. Spending
-  still needs the account's leader and guardian signatures. Its hash is pinned in the vault.
+- **Leader key**: the leader's wallet. It signs SNIP-12 approvals of pool actions; alone it can
+  only move the vault's own notes and unshield to the vault.
+- **Guardian key**: the guardian service's account. Same powers as the leader alone, plus serving
+  withdrawals and confirming the unshield in escape mode.
+- **Pool key**: opens the vault's notes and makes their nullifiers. Made in the leader's browser
+  and given to the guardian; the vault stores only its hash. It cannot spend anything by itself,
+  because the pool asks the vault, and the vault asks for signatures. If every copy is lost the
+  notes cannot be moved.
+- **Viewing key**: registered once with the pool, which escrows it for the pool's auditor.
 
-The server never logs the guardian or pool key, stores state with owner-only file
-permissions, and refuses requests over 16 KB.
+The service never logs the guardian key, stores state with owner-only file permissions, needs a
+bearer token on every request and refuses requests over 16 KB.
 
 ## Known limits
 
-1. **Proof completeness.** The NAV proof cannot show no note was omitted. Mitigation: the
-   guardian, not the leader, proves; the holdings commitment; caps while the vault is young.
-2. **Collusion.** Leader and guardian together can trade within the anonymizer's floor and
-   size cap. Mitigation: loss stop, caps, guardian run by a different party from the leader.
-3. **Pool format and proof facts.** The note, nullifier and channel hashes follow the published
-   STRK20 pool (`V1` tags), and the NAV proof uses the same proof facts the pool reads. If
-   STRK20 changes either, the reporter and `src/strk20/` must follow. The proof covers state at
-   the end of the snapshot block, so a note spent later in that block, after the snapshot, still
-   counts once; public balances are fixed by the snapshot itself.
-4. **Trade detection in the account.** The account blocks calls listed as trades. Which pool
-   entry points count as trades is configured at deployment from the published pool ABI.
+1. **Proof completeness.** The NAV proof cannot show that no note was left out. Mitigation: the
+   guardian proves, the holdings commitment, the viewing key, optional caps.
+2. **Collusion.** Leader and guardian together can trade within the slippage and size limits.
+   Mitigation: loss stop, caps, a guardian run by a different party from the leader.
+3. **Pool format.** The vault decodes the pool's actions with copied types. If STRK20 changes its
+   formats, `src/strk20/` must follow; the vectors catch drift.
+4. **Duplicate check.** The trade guard's check of output against the oracle mostly repeats the
+   vault's check at signing; it matters only if prices move between signing and execution.
 5. **Withdrawal latency.** Withdrawals wait for the next proven checkpoint and for public
    liquidity. The escape hatch bounds the wait.
-6. **Price snapshots.** NAV uses one oracle price per token per epoch. Manipulating Pragma's
-   median at that moment is costly but not impossible; source and staleness checks help.
+6. **Public shares.** Share balances are an ordinary ERC20. Depositors who want privacy deposit
+   from a shadow account.
+7. **Price snapshots.** NAV uses one Pragma price per token per epoch.
 
 ## Out of scope
 
-Bugs in STRK20, Stwo, the virtual OS prover, the sequencer's proof check, Pragma or the swap venue; front-end supply-chain attacks;
-the depositor's own wallet security.
+Bugs in STRK20, the anonymizer, Stwo, the virtual OS prover, the sequencer's proof check, Pragma
+or the DEX; front-end supply-chain attacks; the depositor's own wallet security.

@@ -55,7 +55,7 @@ pub fn pow10(exponent: u8) -> u256 {
     result
 }
 
-/// Shares to mint to the treasury for `elapsed` seconds of management fee.
+/// Shares to mint to the leader for `elapsed` seconds of management fee.
 ///
 /// Uses the linear form `supply * fee * elapsed / year`, so holders are diluted by slightly
 /// less than the nominal yearly rate. Accrual runs on every deposit and redemption, which keeps

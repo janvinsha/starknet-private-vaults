@@ -12,8 +12,8 @@ use private_vaults::strk20::actions::{
 use private_vaults::strk20::hashes;
 use private_vaults::strk20::proof_facts::message_hash;
 use private_vaults::strk20::shadow::{CollectPolicy, OpenNote};
-use starknet::account::Call;
 use starknet::ContractAddress;
+use starknet::account::Call;
 
 const SENDER: felt252 = 0x5e4d;
 const RECIPIENT: felt252 = 0xacc0;

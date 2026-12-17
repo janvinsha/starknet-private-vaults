@@ -22,18 +22,24 @@ describe("secrets", () => {
   it("never appear in logged config", () => {
     const config: Config = {
       rpcUrl: "http://x",
-      vault: "0x1",
-      vaultAccount: "0x2",
-      anonymizer: "0x3",
+      chainId: "0x534e5f5345504f4c4941",
+      vault: 0x1n,
+      anonymizer: 0x3n,
+      tradeGuard: 0x4n,
+      routers: [0x5n],
       port: 1,
       dataDir: "d",
-      guardianPrivateKey: 123456789n,
-      viewingKey: 987654321n,
+      guardianAddress: 0x2n,
+      guardianPrivateKey: 0x123456789abcdefn,
+      apiToken: "token-that-must-never-be-logged-0000",
+      maxApprovalLife: 600n,
       guards: serverGuards,
     };
     const text = JSON.stringify(redact(config));
-    expect(text).not.toContain("123456789");
-    expect(text).not.toContain("987654321");
+    expect(text).not.toContain("123456789abcdef");
+    expect(text).not.toContain("291234567890");
+    expect(text).not.toContain("token-that-must-never-be-logged");
+    expect(text).toContain("[redacted]");
   });
 
   it("the note source hides its key", () => {

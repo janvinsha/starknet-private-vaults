@@ -1,142 +1,122 @@
-# Private copy-trading vault: specification
+# Specification
 
-This is the private version of the copy-trading vault. A leader trades a pool of depositors'
-money; depositors share the result. Unlike the public vault, nobody outside can see what the
-vault holds or what the leader trades. Depositors still get a track record they can trust,
-because every NAV figure comes with a proof the sequencer checks, the same kind of client-side
-proof the STRK20 pool itself accepts.
+Veilfund has four contracts. There are no public vaults: every vault keeps its holdings as notes
+in Starknet's STRK20 privacy pool, trades through fresh shadow accounts and publishes only proven
+NAV and a track record.
 
-## Parts
+## VaultFactory
 
-| Part | Where | Job |
-| --- | --- | --- |
-| `PrivateCopyVault` | `src/private_vault.cairo` | Shares, deposits, withdrawal queue, NAV checkpoints, track record, guards, timelock, escape hatch |
-| `VaultAccount` | `src/vault_account.cairo` | Owns the vault's privacy-pool notes; leader + guardian co-sign; fixed call policy |
-| `PrivateSwapAnonymizer` | `src/anonymizer.cairo` | Swap helper the STRK20 pool calls inside a private transaction; price floor, allow-list, size cap |
-| `PragmaOracleAdapter` | `src/oracles/pragma.cairo` | Token-to-token quotes from Pragma USD medians, with staleness and source checks |
-| `NavReporter` | `src/nav_reporter.cairo` | Reads the pool's notes and nullifiers, run in the virtual Starknet OS so its NAV message can be proven without revealing the notes |
-| Strategy server | `server/` | Holds the vault account's pool key and the guardian key; checks guards; plans trades and withdrawals; builds NAV inputs |
-| Frontend | `web/src/app/private/` | Track record, pool status, private deposit and withdrawal through the depositor's STRK20 shadow account |
+- No owner and no admin functions. Its settings are fixed at deployment: the vault class, the
+  STRK20 pool, the shadow-account anonymizer, the trade guard, the NAV reporter, the Pragma
+  settings (oracle, maximum price age, minimum sources), the allowed DEX routers and the allowed
+  tokens with their Pragma pairs.
+- `create_vault(params)`: anyone can create a vault. The caller becomes its leader. The params are
+  name, symbol, base asset, the other tokens it may hold (up to 8 in all, each on the allowed
+  list), the guardian, the hash of the vault's pool key, fees and guards. Out-of-range terms
+  revert.
+- Views: `vault_count`, `vault_at`, `vaults(from, count)`, `is_vault`, `vaults_of(leader)`, the
+  infrastructure, oracle, routers and allowed tokens.
 
-## Roles
+## PrivateVault
 
-- **Owner**: proposes configuration changes, which wait out the timelock (1 to 30 days).
-- **Leader**: picks trades; signs vault-account transactions; must keep a locked stake.
-- **Guardian**: the strategy server. Co-signs vault-account transactions only when guards
-  pass; moves public funds to the vault account; fulfils withdrawals.
-- **Anyone**: takes NAV snapshots, submits proven NAV, opens the escape hatch when a
-  withdrawal is overdue.
+### Roles
 
-## Pricing: snapshot, prove, submit
+- **Leader**: whoever created the vault. Trades, earns the fees and must keep a locked first-loss
+  stake.
+- **Guardian**: an account named at creation. Co-signs every pool action with the leader, serves
+  withdrawals and proves NAV.
+- **Depositors**: anyone, from a wallet or from a STRK20 shadow account.
 
-1. `snapshot()` (anyone, at least `min_epoch_interval` after the last one) accrues the
-   management fee, records the share supply and, for each tracked token, its scale, oracle
-   price in the base asset, and the public balances of the vault and the vault account. It
-   stores `snapshot_hash` and emits every value so a prover can rebuild it.
-2. The guardian runs `NavReporter.report_nav` in the virtual Starknet OS against the block of
-   the snapshot, with the vault account's private key and note openings as private inputs, and
-   proves that run. The run reads the pool's storage at that block and sends one L2-to-L1
-   message: `[vault, epoch, snapshot_hash, nav.low, nav.high, holdings_commitment,
-   nullifier_key_hash]`.
-3. `submit_nav(report)` (anyone, with that proof attached to the transaction) reads the proof
-   facts from `tx_info`, checks they come from the virtual OS and that the proof's base block
-   is the snapshot's block, rebuilds the seven-felt message from the report and the stored
-   snapshot, and checks its hash, sent from the vault's `nav_reporter`, is among the proven
-   messages. It then stores a checkpoint and updates the track record.
+### Terms, fixed at creation
 
-A new snapshot waits until the previous one is proven, unless that proof is more than
-`max_nav_age` late, so pricing never silently skips an epoch.
+| Term                                                                        | Bound             |
+| --------------------------------------------------------------------------- | ----------------- |
+| Entry, exit, management                                                     | ≤ 500 bps each    |
+| `max_nav_age`                                                               | ≤ 7 days          |
+| `loss_stop_bps`                                                             | ≤ 5000            |
+| `payout_tolerance_bps`                                                      | ≤ 100             |
+| `escape_delay`                                                              | ≤ 14 days         |
+| `escape_unshield_window`                                                    | ≤ 7 days          |
+| `max_slippage_bps`                                                          | ≤ 1000            |
+| `max_trade_bps`, `min_leader_stake_bps`, `min_epoch_interval`, deposit caps | checked for range |
 
-### What the NAV report proves
+### Shares
 
-For each note it counts, against the pool's storage at the snapshot block: the channel the
-note came through runs to the vault account (its channel marker exists), the note exists with
-the token claimed, and its nullifier, made with the vault account's key, is not written, so it
-is unspent. The key must be the one the vault account registered with the pool. Notes must come
-in strictly increasing note id order, so none counts twice. NAV is the sum over tokens of
-`(vault balance + account balance + notes) × price / scale`. The message also carries a salted
-commitment to the per-token totals and a hash of the key, which the vault pins so the prover
-cannot use a different key.
+- ERC20 shares with a decimals offset of 3 and 1000 virtual shares, so donations can't skew the
+  price.
+- `deposit(assets, receiver, min_shares)` mints at the latest proven NAV. Before the first proof,
+  deposits need no prices; after it, the NAV must be fresh. The entry fee goes to the leader in
+  the base asset. Vault and per-depositor caps apply when set.
+- `deposit_leader_stake` is the same for the leader, and the shares are locked. Locked shares can
+  only move in escape mode.
+- `request_withdrawal(shares, receiver)` takes the shares into the vault and queues the request.
+  `cancel_withdrawal` returns them to the owner.
+- The exit fee is paid in shares to the leader. The management fee is minted to the leader by
+  `accrue_management_fee`.
 
-It proves soundness, not completeness: a prover could leave notes out and understate NAV,
-but cannot overstate it. See the threat model.
+### NAV and track record
 
-## Deposits
+- `snapshot()` opens an epoch (at most once per `min_epoch_interval`): it records the supply, a
+  Pragma price for every tracked token and the vault's public balances, hashed into the snapshot.
+- The guardian runs `NavReporter.report_nav` in the virtual Starknet OS against that block, proves
+  the run, and sends `submit_nav(report)` with the proof attached. The vault accepts the report
+  only if the proof's message from the reporter matches `expected_nav_output(report)`.
+- Each accepted report becomes a checkpoint: epoch, time, NAV, supply, share price, holdings
+  commitment and proof block. `track_record()` gives the first, latest and peak share price,
+  current drawdown and maximum drawdown.
+- If the drawdown from the peak passes `loss_stop_bps`, trading stops for good.
 
-- Priced at the latest checkpoint: `shares = assets × (supply + 1000) / (nav + 1)`. Before the
-  first proof the vault holds only deposits, so the opening price applies.
-- After the first proof, deposits need a fresh NAV (no older than `max_nav_age`).
-- Caps: a vault cap on checkpoint NAV plus deposits since, and a per-depositor cap on net
-  deposits. Zero means no cap.
-- Entry fee goes to the treasury in the base asset.
+### Withdrawals and escape
 
-## Leader stake
+- `fulfill_withdrawal(request_id, payouts)` is the guardian's. It needs a checkpoint taken after
+  the request and a fresh NAV. The payouts' value at Pragma prices must cover what is owed and
+  exceed it by at most `payout_tolerance_bps`. It is not allowed in escape mode.
+- `trigger_escape(request_id)`: anyone can call it once a withdrawal has waited longer than
+  `escape_delay`. The vault then stops trading and deposits.
+- In escape mode either signer can unshield every note to the vault. Once the guardian calls
+  `confirm_unshield_complete`, or `escape_unshield_window` has passed, `redeem_in_kind` burns
+  shares for their slice of every public balance.
 
-`deposit_leader_stake` mints shares to the leader and locks them. Locked shares cannot be
-transferred or requested for withdrawal while the vault runs; the lock lifts only in escape
-mode. Trading is allowed only while `locked × 10000 ≥ supply × min_leader_stake_bps`.
+### Approving pool actions
 
-## Trading
+The pool asks the vault through `is_custom_signature_valid(calls, additional_data, signature)`.
+The signature holds SNIP-12 signatures from the leader and the guardian, or from one of them.
 
-The leader proposes a trade to the server. The server checks its guards and, if they pass,
-co-signs the vault-account transaction. The transaction calls the pool, which calls the
-anonymizer's `privacy_invoke`: the anonymizer swaps through the configured venue, checks the
-output against `max(caller minimum, oracle fair value × (1 − max slippage))`, checks the size
-cap, and returns the output as a new open note for the vault account.
+| Action                                                            | Who must sign     |
+| ----------------------------------------------------------------- | ----------------- |
+| Set viewing key, open channel or subchannel, create or open notes | Leader + guardian |
+| Shield deposits into the pool (not in escape mode)                | Leader + guardian |
+| Use notes, withdraw                                               | Leader + guardian |
+| One trade through the anonymizer (below)                          | Leader + guardian |
+| Moves of the vault's own notes, withdraw to the vault only        | Either one        |
+| External invokes                                                  | Refused           |
 
-The vault account refuses any call listed as a trade when `is_trading_allowed()` is false:
-NAV stale, loss stop hit, leader stake short, paused or in escape mode.
+A trade must be allowed: not halted, not in escape mode, NAV fresh, shares outstanding, and the
+leader's locked stake at least `min_leader_stake_bps` of supply. It spends at most
+`max_trade_bps` of NAV, its tokens and router must be on the vault's lists, and its minimum
+output must be within `max_slippage_bps` of Pragma's price. The output returns into a new note
+owned by the vault. `is_valid_signature` always returns 0, so no bare hash is ever approved.
 
-## Withdrawals
+## TradeGuard
 
-1. `request_withdrawal(shares, receiver)` escrows the shares in the vault.
-2. After a checkpoint whose snapshot is no earlier than the request, the guardian calls
-   `fulfill_withdrawal(id, payouts)`. The vault works out `owed` from the checkpoint and the
-   net shares after the exit fee, values the payouts at oracle prices, and requires
-   `owed ≤ paid ≤ owed × (1 + payout_tolerance)`. It burns the shares, sends the exit fee
-   shares to the treasury and pays from its public balances.
-3. The owner can `cancel_withdrawal` any time while pending.
+Shared by every vault, and takes no vault address. Inside the shadow account's multicall,
+`begin(token_in, token_out)` records the balances, and `end(min_out)` checks that the output met
+`min_out` and is within the guard's slippage limit (at most 1000 bps) of Pragma's fair output.
 
-## Escape hatch
+## NavReporter
 
-If a request is still pending `escape_delay` after it was made, anyone can call
-`trigger_escape`. Escape mode is permanent:
+`report_nav(input)` runs only inside a client-side proof. It reads the pool's storage for every
+note the vault's pool key opens, checks each is owned by the vault and unspent at the snapshot
+block, values the notes and the public balances at the snapshot's prices, and sends the NAV and a
+holdings commitment as its message. `compute_nav` returns the same message without sending it.
 
-- deposits, snapshots, trading and normal fulfilment stop;
-- the vault account accepts a single guardian or escape-key signature, but only for pool
-  calls and for transfers of tracked tokens back to the vault;
-- once the guardian confirms everything is unshielded, or `escape_unshield_window` passes,
-  holders `redeem_in_kind` for their pro-rata share of every public balance, with no fees.
+## Viewing keys and statements
 
-## Loss stop and track record
+The vault registers its viewing key with the pool, which escrows it for the pool's auditor. The
+guardian service gives an auditor a disclosure of the holdings behind any checkpoint, and gives a
+depositor a statement of their shares, deposits and value, checked against the chain.
 
-Each checkpoint records the share price. The track record keeps the first and latest price,
-the high-water mark, the current drawdown and the worst drawdown. When the drawdown reaches
-`loss_stop_bps`, trading halts. Only a timelocked `ClearLossStop` resumes it, and resets the
-high-water mark to the current price.
+## Not in this version
 
-## Timelock
-
-Every configuration change is a `ConfigChange` value. `propose_change` queues its Poseidon
-hash with `eta = now + delay`; `execute_change` applies it after `eta`; `cancel_change`
-drops it. The delay itself changes the same way and stays within 1 to 30 days. The vault
-account address is set once without a delay, before any funds move.
-
-## Launch caps
-
-Guard values and their bounds:
-
-| Guard | Bound | Suggested launch value |
-| --- | --- | --- |
-| `max_nav_age` | ≤ 7 days | 1 day |
-| `min_epoch_interval` | ≤ `max_nav_age` | 1 hour |
-| `loss_stop_bps` | ≤ 50% | 20% |
-| `min_leader_stake_bps` | ≤ 100% | 5% |
-| `payout_tolerance_bps` | ≤ 1% | 0.5% |
-| `vault_deposit_cap` | any | 50,000 USDC |
-| `depositor_cap` | any | 5,000 USDC |
-| `escape_delay` | ≤ 14 days | 3 days |
-| `escape_unshield_window` | ≤ 7 days | 2 days |
-
-Server-side guards (need private holdings): per-trade size 10% of NAV, daily turnover 50%,
-position 60%, slippage 1%, five-minute cooldown.
+Enclave composition, Privacy Bridge deposits, note discovery from an indexer, and a tested
+self-hosted prover run. See the README.

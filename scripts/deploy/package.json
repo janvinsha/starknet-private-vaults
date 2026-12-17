@@ -1,0 +1,13 @@
+{
+  "name": "veilfund-deploy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "classes": "node build-classes.mjs ../../target/dev classes",
+    "deploy": "node deploy.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.0.0",
+    "starknet": "11.14.2"
+  }
+}

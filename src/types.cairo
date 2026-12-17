@@ -16,7 +16,7 @@ pub struct FeeConfig {
     pub entry_fee_bps: u16,
     /// Taken from every redemption, in vault shares.
     pub exit_fee_bps: u16,
-    /// Charged per year on the whole vault by minting shares to the treasury.
+    /// Charged per year on the whole vault by minting shares to the leader.
     pub management_fee_bps: u16,
 }
 
