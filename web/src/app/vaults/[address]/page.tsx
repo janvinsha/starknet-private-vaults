@@ -3,31 +3,23 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { validateAndParseAddress } from "starknet";
 
 import { useApp, VaultScope } from "@/components/providers";
-import { Card, Notice } from "@/components/ui";
-import { HoldingsTable } from "@/components/vault/holdings-table";
+import { Notice } from "@/components/ui";
 import { InvestPanel } from "@/components/vault/invest-panel";
-import { TradeForm } from "@/components/vault/trade-form";
+import { LeaderPanel } from "@/components/vault/leader-panel";
+import { NavHistory } from "@/components/vault/nav-history";
+import { StatementCard } from "@/components/vault/statement";
 import { VaultGate } from "@/components/vault/vault-gate";
 import { VaultStats, VaultTitle } from "@/components/vault/vault-stats";
 import { VaultTerms } from "@/components/vault/vault-terms";
 import { useWallet } from "@/components/wallet/wallet-provider";
-import type { VaultOverview } from "@/lib/vault-client";
-
-function parseAddress(value: unknown): string | null {
-  try {
-    const address = validateAndParseAddress(String(value ?? ""));
-    return BigInt(address) === 0n ? null : address;
-  } catch {
-    return null;
-  }
-}
+import { parseAddress, sameAddress } from "@/lib/felt";
+import type { VaultSummary } from "@/lib/vault";
 
 export default function VaultPage() {
   const params = useParams<{ address: string }>();
-  const address = parseAddress(params.address);
+  const address = parseAddress(String(params.address ?? ""));
   const { factory } = useApp();
   const known = useQuery({
     queryKey: ["vault", "is-factory-vault", factory?.address ?? "", address ?? ""],
@@ -44,9 +36,11 @@ export default function VaultPage() {
         <Notice tone="error">That isn&apos;t a Starknet address.</Notice>
       ) : (
         <>
-          {known.data === false && (
+          {(known.data === false || (!factory && address)) && (
             <Notice tone="warning">
-              This contract wasn&apos;t created by the Veilfund factory. Check the address before you deposit.
+              {factory
+                ? "This contract wasn't created by the Veilfund factory. Check the address before you deposit."
+                : "There is no Veilfund factory on this network to vouch for this contract. Check the address before you deposit."}
             </Notice>
           )}
           <VaultScope address={address}>
@@ -58,32 +52,22 @@ export default function VaultPage() {
   );
 }
 
-function VaultDetail({ vault }: { vault: VaultOverview }) {
+function VaultDetail({ vault }: { vault: VaultSummary }) {
   const { address } = useWallet();
-  const isLeader = Boolean(address && BigInt(address) === BigInt(vault.leader));
+  const isLeader = Boolean(address && sameAddress(address, vault.leader));
   return (
     <>
       <VaultTitle vault={vault} />
-      {isLeader && (
-        <Notice tone="success">
-          You lead this vault. Your trades below move everyone&apos;s money in it, within the slippage limit.
-          {vault.leaderShares === 0n &&
-            " Followers can see your own stake, so deposit into your vault to show you have money in it too."}
-        </Notice>
-      )}
       <VaultStats vault={vault} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-5">
-          <HoldingsTable vault={vault} />
+        <div className="min-w-0 space-y-5">
+          <NavHistory vault={vault} />
           <VaultTerms vault={vault} />
         </div>
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <InvestPanel vault={vault} />
-          {isLeader && (
-            <Card title="Trade as leader">
-              <TradeForm vault={vault} />
-            </Card>
-          )}
+          <StatementCard vault={vault} />
+          {isLeader && <LeaderPanel vault={vault} />}
         </div>
       </div>
     </>

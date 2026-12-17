@@ -13,8 +13,7 @@ export type AppConfig = {
   network: NetworkName;
   chainId: constants.StarknetChainId;
   rpcUrl: string;
-  vaultAddress: string;
-  /** VaultFactory that lets any wallet open and lead a vault. Null hides the explorer's list. */
+  /** The factory every vault is created from. Null until one is deployed on this network. */
   factoryAddress: string | null;
   /** Shows a button that mints test units of the base asset. Only for mock tokens on testnet. */
   testFaucet: boolean;
@@ -30,7 +29,6 @@ export function readConfig(
   env: Record<string, string | undefined> = {
     NEXT_PUBLIC_STARKNET_NETWORK: process.env.NEXT_PUBLIC_STARKNET_NETWORK,
     NEXT_PUBLIC_STARKNET_RPC_URL: process.env.NEXT_PUBLIC_STARKNET_RPC_URL,
-    NEXT_PUBLIC_VAULT_ADDRESS: process.env.NEXT_PUBLIC_VAULT_ADDRESS,
     NEXT_PUBLIC_TEST_FAUCET: process.env.NEXT_PUBLIC_TEST_FAUCET,
     NEXT_PUBLIC_VAULT_FACTORY_ADDRESS: process.env.NEXT_PUBLIC_VAULT_FACTORY_ADDRESS,
   },
@@ -45,14 +43,6 @@ export function readConfig(
   const rpcUrl = env.NEXT_PUBLIC_STARKNET_RPC_URL?.trim() ?? "";
   if (!/^https?:\/\//.test(rpcUrl)) {
     problems.push("NEXT_PUBLIC_STARKNET_RPC_URL must be an http(s) Starknet RPC endpoint.");
-  }
-
-  let vaultAddress = "";
-  try {
-    vaultAddress = validateAndParseAddress(env.NEXT_PUBLIC_VAULT_ADDRESS?.trim() || "");
-    if (BigInt(vaultAddress) === 0n) throw new Error("zero");
-  } catch {
-    problems.push("NEXT_PUBLIC_VAULT_ADDRESS must be the deployed vault's address.");
   }
 
   const factoryText = env.NEXT_PUBLIC_VAULT_FACTORY_ADDRESS?.trim() ?? "";
@@ -79,7 +69,6 @@ export function readConfig(
       network: name,
       chainId: CHAIN_IDS[name],
       rpcUrl,
-      vaultAddress,
       factoryAddress: factoryAddress ?? factoryAddressFor(name),
       testFaucet,
     },

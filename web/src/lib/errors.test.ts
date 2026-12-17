@@ -13,3 +13,15 @@ describe("describeError", () => {
     );
   });
 });
+
+describe("describeError for every contract", () => {
+  it("reads factory, policy and guard reasons", () => {
+    for (const reason of [
+      "Factory: salt already used",
+      "Policy: action not allowed",
+      "Guard: below min out",
+    ]) {
+      expect(describeError(new Error(`Failure reason: ('${reason}').`))).toBe(reason);
+    }
+  });
+});

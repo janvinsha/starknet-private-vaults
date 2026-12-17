@@ -6,12 +6,12 @@ import { useApp } from "@/components/providers";
 import { Card } from "@/components/ui";
 import { contractUrl } from "@/lib/explorer";
 import { formatBps, formatUnits, shortAddress } from "@/lib/format";
-import type { VaultOverview } from "@/lib/vault-client";
-import { sharesValue } from "@/lib/vault-math";
+import { formatDuration } from "@/lib/vault-math";
+import type { VaultSummary } from "@/lib/vault";
 
-/** Fees, trading limits and the accounts that control the vault. */
-export function VaultTerms({ vault }: { vault: VaultOverview }) {
-  const { config, factory } = useApp();
+/** Fees, guards and roles. All fixed when the vault was created; nobody can change them. */
+export function VaultTerms({ vault }: { vault: VaultSummary }) {
+  const { config } = useApp();
   const link = (address: string) => (
     <a
       href={contractUrl(config.network, address)}
@@ -22,27 +22,26 @@ export function VaultTerms({ vault }: { vault: VaultOverview }) {
       {shortAddress(address)}
     </a>
   );
+  const { fees, guards, asset } = vault;
+  const cap = (value: bigint) =>
+    value === 0n ? "No cap" : `${formatUnits(value, asset.decimals, 2)} ${asset.symbol}`;
 
   const rows: [string, ReactNode][] = [
-    ["Entry fee", formatBps(vault.fees.entryFeeBps)],
-    ["Exit fee", formatBps(vault.fees.exitFeeBps)],
-    ["Management fee", `${formatBps(vault.fees.managementFeeBps)} a year`],
-    ["Max slippage per trade", `${formatBps(vault.maxSlippageBps)} vs oracle`],
+    ["Entry fee", formatBps(fees.entryFeeBps)],
+    ["Exit fee", formatBps(fees.exitFeeBps)],
+    ["Management fee", `${formatBps(fees.managementFeeBps)} a year`],
+    ["Fees go to", "the leader"],
     ["Leader", link(vault.leader)],
-    [
-      "Leader's own stake",
-      `${formatUnits(sharesValue(vault.leaderShares, vault.totalAssets, vault.totalSupply), vault.asset.decimals, 2)} ${vault.asset.symbol}`,
-    ],
-    ["Fees go to", vault.treasury === vault.leader ? <>the leader</> : link(vault.treasury)],
-    [
-      "Who can change these terms",
-      factory && vault.owner === factory.address ? (
-        <>No one, they were fixed at creation</>
-      ) : (
-        link(vault.owner)
-      ),
-    ],
-    ["Price oracle", link(vault.priceOracle)],
+    ["Guardian (co-signs, proves NAV, pays withdrawals)", link(vault.guardian)],
+    ["Largest trade", `${formatBps(guards.maxTradeBps)} of NAV`],
+    ["Worst trade price", `${formatBps(guards.maxSlippageBps)} under Pragma`],
+    ["Loss stop", `trading stops for good ${formatBps(guards.lossStopBps)} below the peak`],
+    ["NAV must be proven every", formatDuration(guards.maxNavAge)],
+    ["Escape hatch opens after a withdrawal waits", formatDuration(guards.escapeDelay)],
+    ["Vault cap", cap(guards.vaultDepositCap)],
+    ["Cap per depositor", cap(guards.depositorCap)],
+    ["Tokens it may hold", `${vault.tokens.length}, amounts kept private`],
+    ["Who can change these terms", "No one, they were fixed at creation"],
   ];
 
   return (
@@ -51,7 +50,7 @@ export function VaultTerms({ vault }: { vault: VaultOverview }) {
         <tbody className="divide-line divide-y">
           {rows.map(([label, value]) => (
             <tr key={label}>
-              <th scope="row" className="text-ink-2 px-4 py-2 text-left font-normal">
+              <th scope="row" className="text-ink-2 px-4 py-2 text-left text-[13px] font-normal">
                 {label}
               </th>
               <td className="text-ink px-4 py-2 text-right font-mono text-[13px] tabular-nums">{value}</td>

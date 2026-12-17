@@ -3,53 +3,64 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { useApp } from "@/components/providers";
-import { privateVaultAddress } from "@/lib/deployments";
-import { PrivateVaultClient } from "@/lib/private-vault-client";
-import { VaultClient } from "@/lib/vault-client";
-import { fromPrivate, fromPublic, type ExplorerVault } from "@/lib/vault-explorer";
+import { metricsOf, type ExplorerRow } from "@/lib/metrics";
+import { VaultClient, tokenInfo } from "@/lib/vault";
 
 export type ExplorerData = {
-  vaults: ExplorerVault[];
+  rows: ExplorerRow[];
   /** Vaults that exist but could not be read just now. */
   unreadable: string[];
-  /** Null when no factory is configured on this network yet. */
-  factory: string | null;
 };
 
-/** Every vault a follower can join: the factory's public vaults and the private vault. */
+/** Every vault the factory created, with its proven performance. */
 export function useExplorer() {
-  const { config, provider, factory } = useApp();
-  const privateAddress = privateVaultAddress(config.network, process.env.NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS);
+  const { provider, factory } = useApp();
   return useQuery({
-    queryKey: ["vault", "explorer", factory?.address ?? "", privateAddress],
+    queryKey: ["vault", "explorer", factory?.address ?? ""],
+    enabled: Boolean(factory),
     refetchInterval: 30_000,
     queryFn: async (): Promise<ExplorerData> => {
-      const addresses = factory ? await factory.allVaults() : [];
-      const reads = await Promise.allSettled([
-        ...addresses.map(async (address, index) =>
-          fromPublic(await new VaultClient(address, provider).summary(), index),
-        ),
-        ...(privateAddress
-          ? [new PrivateVaultClient(privateAddress, provider).summary().then(fromPrivate)]
-          : []),
-      ]);
-      const vaults: ExplorerVault[] = [];
+      const addresses = await factory!.allVaults();
+      const reads = await Promise.allSettled(
+        addresses.map(async (address) => {
+          const client = new VaultClient(address, provider);
+          const [summary, checkpoints] = await Promise.all([client.summary(), client.checkpoints()]);
+          return { summary, metrics: metricsOf(summary.record, checkpoints) };
+        }),
+      );
+      const rows: ExplorerRow[] = [];
       const unreadable: string[] = [];
       reads.forEach((read, i) => {
-        if (read.status === "fulfilled") vaults.push(read.value);
-        else unreadable.push(addresses[i] ?? privateAddress);
+        if (read.status === "fulfilled") rows.push(read.value);
+        else unreadable.push(addresses[i]!);
       });
-      return { vaults, unreadable, factory: factory?.address ?? null };
+      return { rows, unreadable };
     },
   });
 }
 
-/** Vaults the given wallet leads, from the factory. */
-export function useLedVaults(leader: string | undefined) {
+/** Vaults the given wallet leads. */
+export function useLedVaults(leader: string | null) {
   const { factory } = useApp();
   return useQuery({
     queryKey: ["vault", "led", factory?.address ?? "", leader ?? ""],
     enabled: Boolean(factory && leader),
     queryFn: () => factory!.vaultsOf(leader!),
+  });
+}
+
+/** Tokens a vault can be created with, from the factory. */
+export function useAllowedTokens() {
+  const { factory, provider } = useApp();
+  return useQuery({
+    queryKey: ["factory", factory?.address ?? "", "tokens"],
+    enabled: Boolean(factory),
+    staleTime: Infinity,
+    queryFn: async () => {
+      const feeds = await factory!.allowedTokens();
+      return Promise.all(
+        feeds.map(async (feed) => ({ ...feed, ...(await tokenInfo(provider, feed.token)) })),
+      );
+    },
   });
 }

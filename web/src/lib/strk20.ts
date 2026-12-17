@@ -34,7 +34,7 @@ export const STRK20_CONTRACTS: Record<NetworkName, { pool: string; shadowAnonymi
 };
 
 /** Scopes the depositor's shadow accounts to this app. At most 31 ASCII characters. */
-export const APP_ID = "private-copy-vault";
+export const APP_ID = "veilfund";
 /** One shadow account per person for this app. */
 export const SHADOW_NONCE = 0n;
 

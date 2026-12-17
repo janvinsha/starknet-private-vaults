@@ -7,7 +7,7 @@ import { useState } from "react";
 import { LogoMark } from "@/components/logo";
 import { useApp } from "@/components/providers";
 import { ConnectButton } from "@/components/wallet/connect-button";
-import { privateVaultAddress } from "@/lib/deployments";
+import { STRK20_CONTRACTS } from "@/lib/strk20";
 import { contractUrl } from "@/lib/explorer";
 import { shortAddress } from "@/lib/format";
 
@@ -16,17 +16,14 @@ const LINKS = [
   { href: "/vaults", label: "Explore" },
   { href: "/create", label: "Create" },
   { href: "/leader", label: "Lead" },
-  { href: "/private", label: "Private vault" },
+  { href: "/verify", label: "Verify" },
 ];
 
 export function Header() {
   const pathname = usePathname();
   const { config } = useApp();
-  // The factory once it's live, otherwise the private vault: the contracts this app is built on.
-  const headline =
-    config.factoryAddress ||
-    privateVaultAddress(config.network, process.env.NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS) ||
-    config.vaultAddress;
+  // The factory once it's live, otherwise the STRK20 pool the vaults hold their notes in.
+  const headline = config.factoryAddress || STRK20_CONTRACTS[config.network].pool;
   const [open, setOpen] = useState(false);
 
   return (

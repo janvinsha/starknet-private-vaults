@@ -6,13 +6,13 @@ import { RpcProvider } from "starknet";
 
 import { WalletProvider } from "@/components/wallet/wallet-provider";
 import type { AppConfig } from "@/lib/config";
-import { FactoryClient } from "@/lib/factory-client";
-import { VaultClient } from "@/lib/vault-client";
+import { FactoryClient } from "@/lib/factory";
+import { VaultClient } from "@/lib/vault";
 
 type AppContextValue = {
   config: AppConfig;
   provider: RpcProvider;
-  vault: VaultClient;
+  /** Null until a factory is deployed on this network. */
   factory: FactoryClient | null;
 };
 
@@ -27,7 +27,6 @@ export function Providers({ config, children }: { config: AppConfig; children: R
     return {
       config,
       provider,
-      vault: new VaultClient(config.vaultAddress, provider),
       factory: config.factoryAddress ? new FactoryClient(config.factoryAddress, provider) : null,
     };
   });
@@ -49,16 +48,15 @@ export function useApp(): AppContextValue {
 
 const VaultScopeContext = createContext<VaultClient | null>(null);
 
-/** Points the vault hooks and forms below it at one vault instead of the app's default. */
+/** Points the vault hooks and forms below it at one vault. */
 export function VaultScope({ address, children }: { address: string; children: ReactNode }) {
   const { provider } = useApp();
   const client = useMemo(() => new VaultClient(address, provider), [address, provider]);
   return <VaultScopeContext.Provider value={client}>{children}</VaultScopeContext.Provider>;
 }
 
-/** The vault in scope: the nearest VaultScope, or the app's default vault. */
 export function useVaultClient(): VaultClient {
   const scoped = useContext(VaultScopeContext);
-  const { vault } = useApp();
-  return scoped ?? vault;
+  if (!scoped) throw new Error("useVaultClient must be used inside VaultScope");
+  return scoped;
 }

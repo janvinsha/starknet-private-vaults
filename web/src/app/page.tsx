@@ -4,7 +4,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { useApp } from "@/components/providers";
-import { privateVaultAddress } from "@/lib/deployments";
 import { contractUrl } from "@/lib/explorer";
 import { shortAddress } from "@/lib/format";
 import { STRK20_CONTRACTS } from "@/lib/strk20";
@@ -12,33 +11,33 @@ import { STRK20_CONTRACTS } from "@/lib/strk20";
 const STEPS = [
   {
     title: "Pick a vault and deposit",
-    body: "Anyone can open a vault and lead it. You compare them by leader, fees, the leader's own stake and track record, then deposit once and get shares back.",
+    body: "Anyone can open a vault and lead it. You compare them by proven return, drawdown, fees and the leader's own locked stake, then deposit once and get shares back.",
   },
   {
     title: "The leader trades privately",
-    body: "A trader you choose runs the strategy. Their trades happen inside the pool, so nobody can see the positions, copy them or trade against them.",
+    body: "The vault's money lives as notes in Starknet's STRK20 privacy pool. Each trade runs through a fresh one-time account and lands back in the pool, and a guardian checks it against the vault's limits before co-signing.",
   },
   {
     title: "The share price is proven",
-    body: "The vault only accepts a new share price when it comes with a proof that it matches the real holdings. You can trust the number without seeing the portfolio.",
+    body: "The vault only accepts a new NAV when a STARK proof shows it was computed from the vault's real pool notes at a fixed block. Return and drawdown are built from those proven checkpoints.",
   },
 ];
 
 const PRIVATE = [
   "What the vault holds",
   "Each trade the leader makes",
-  "Who deposited, when they pay from a private balance",
+  "Where a deposit came from, when it's paid from a private balance",
 ];
 
 const PUBLIC = [
-  "The share price, with a proof behind it",
-  "The vault's terms and fees",
-  "Its track record over time",
+  "The NAV and share price, each with a proof behind it",
+  "The vault's terms, fees and risk limits, fixed at creation",
+  "Its return and drawdown over every proven checkpoint",
 ];
 
 export default function HomePage() {
   const { config } = useApp();
-  const vault = privateVaultAddress(config.network, process.env.NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS);
+  const factory = config.factoryAddress;
   const pool = STRK20_CONTRACTS[config.network].pool;
 
   return (
@@ -50,12 +49,12 @@ export default function HomePage() {
             Live on Starknet {config.network === "mainnet" ? "mainnet" : "Sepolia testnet"}
           </span>
           <h1 className="text-ink mt-5 max-w-2xl text-4xl leading-[1.1] font-semibold tracking-tight sm:text-5xl">
-            Copy a good trader without showing the world your trades.
+            Follow a good trader without showing the world the trades.
           </h1>
           <p className="text-ink-2 mt-5 max-w-xl text-base leading-relaxed">
-            Veilfund is copy-trading vaults on Starknet. Any trader can open a vault and lead it, and you pick
-            the one you want to follow. In private vaults the holdings and trades stay hidden in
-            Starknet&apos;s STRK20 privacy pool, and the share price is backed by a proof.
+            Veilfund is private copy-trading and index vaults on Starknet. Any trader can open a vault and
+            lead it, and you pick the one to follow. Every vault keeps its holdings and trades in
+            Starknet&apos;s STRK20 privacy pool, and every NAV comes with a STARK proof.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <ButtonLink href="/vaults">Explore vaults</ButtonLink>
@@ -83,9 +82,9 @@ export default function HomePage() {
 
       <Section eyebrow="Privacy, simply" title="Hide the strategy. Prove the numbers.">
         <p className="text-ink-2 -mt-2 mb-6 max-w-2xl leading-relaxed">
-          On a normal vault every position is public, so anyone can copy the trader for free or front-run
-          their next move. Veilfund keeps the parts that need to be secret private, and keeps the parts you
-          need to trust public.
+          On a public vault every position is on chain, so anyone can copy the trader for free or front-run
+          their next move. Veilfund keeps the strategy private and the numbers you need to trust public.
+          Auditors and depositors can check the details with a viewing key.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
           <ListCard title="Stays private" items={PRIVATE} tone="private" />
@@ -96,15 +95,16 @@ export default function HomePage() {
       <Section eyebrow="Built on Starknet" title="Uses the real STRK20 privacy pool.">
         <div className="border-line bg-surface grid gap-6 rounded-[3px] border p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
           <p className="text-ink-2 max-w-2xl leading-relaxed">
-            Veilfund doesn&apos;t run its own mixer. It holds its funds as notes in Starknet&apos;s STRK20
-            privacy pool, the same pool any Starknet user can shield tokens in. The vault adds the
-            copy-trading rules and the proven share price on top.
+            Veilfund doesn&apos;t run its own mixer. Each vault holds its funds as notes in Starknet&apos;s
+            STRK20 privacy pool, the same pool any Starknet user can shield tokens in. Four small contracts
+            add the rest: the vault, a factory that lets anyone open one, a NAV reporter that checks the
+            proof, and a trade guard that enforces the vault&apos;s limits.
           </p>
           <dl className="space-y-2 font-mono text-xs">
             <AddressRow
-              label="Vault"
-              href={vault ? contractUrl(config.network, vault) : undefined}
-              address={vault}
+              label="Factory"
+              href={factory ? contractUrl(config.network, factory) : undefined}
+              address={factory}
             />
             <AddressRow label="Pool" href={contractUrl(config.network, pool)} address={pool} />
           </dl>
@@ -113,28 +113,27 @@ export default function HomePage() {
 
       <Section eyebrow="Where it stands" title="Here's what works today and what's still mocked.">
         <ul className="border-line bg-surface divide-line divide-y rounded-[3px] border">
-          {config.factoryAddress ? (
+          <StatusRow tag="Built" tone="live">
+            The four contracts are built and tested: anyone can open a vault, deposit, request a withdrawal,
+            and use the escape hatch if the guardian stops paying out.
+          </StatusRow>
+          {factory ? (
             <StatusRow tag="Live" tone="live">
-              Anyone can open a public vault from the factory and lead it. Followers compare and join vaults
-              from Explore.
+              The factory is deployed on {config.network === "mainnet" ? "mainnet" : "Sepolia"} against the
+              real STRK20 pool. Open a vault from Create and it shows up in Explore.
             </StatusRow>
           ) : (
             <StatusRow tag="Waiting" tone="waiting">
-              The vault factory that lets anyone open and lead a vault is built and tested, and goes live on
-              Sepolia next.
+              The factory isn&apos;t deployed on this network yet, so Explore is empty for now.
             </StatusRow>
           )}
-          <StatusRow tag="Live" tone="live">
-            The private vault is deployed on Sepolia against the real STRK20 pool. Deposit, snapshot and the
-            vault terms all work on chain.
-          </StatusRow>
           <StatusRow tag="Waiting" tone="waiting">
-            Share price proofs need access to Starknet&apos;s prover. Until the first proven price lands, new
-            deposits into the private vault stay off. Private vaults are deployed one at a time until then.
+            NAV proofs need Starknet&apos;s prover. Until a vault&apos;s first proven NAV lands, its return
+            and drawdown stay blank.
           </StatusRow>
           <StatusRow tag="Mocked" tone="mocked">
-            On testnet the swaps and token prices are mocks. A real DEX adapter and live Pragma prices are
-            next.
+            On testnet the DEX and the token prices are mocks. A real DEX route and live Pragma prices come
+            with mainnet.
           </StatusRow>
         </ul>
       </Section>
@@ -143,7 +142,7 @@ export default function HomePage() {
         <div>
           <h2 className="text-xl font-semibold">Find a vault to follow.</h2>
           <p className="mt-1 text-white/70">
-            Connect a Starknet wallet on Sepolia to compare leaders, their terms and their track record.
+            Connect a Starknet wallet to compare leaders by their proven return, drawdown and terms.
           </p>
         </div>
         <Link
@@ -243,10 +242,10 @@ function ListCard({ title, items, tone }: { title: string; items: string[]; tone
   );
 }
 
-function AddressRow({ label, address, href }: { label: string; address: string; href?: string }) {
+function AddressRow({ label, address, href }: { label: string; address: string | null; href?: string }) {
   return (
     <div className="flex gap-3">
-      <dt className="text-muted w-10">{label}</dt>
+      <dt className="text-muted w-14">{label}</dt>
       <dd>
         {address && href ? (
           <a

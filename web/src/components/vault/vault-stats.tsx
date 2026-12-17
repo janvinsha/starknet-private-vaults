@@ -2,15 +2,25 @@
 
 import { useApp } from "@/components/providers";
 import { Amount } from "@/components/ui";
-import { usePosition } from "@/hooks/use-vault";
+import { useCheckpoints } from "@/hooks/use-vault";
 import { contractUrl } from "@/lib/explorer";
-import { formatUnits, shortAddress } from "@/lib/format";
-import type { VaultOverview } from "@/lib/vault-client";
-import { sharePrice, sharesValue } from "@/lib/vault-math";
+import { formatBps, formatUnits, shortAddress } from "@/lib/format";
+import { leaderStakeBps, metricsOf, wholeSharePrice } from "@/lib/metrics";
+import type { VaultSummary } from "@/lib/vault";
 
-/** Vault name with its symbol, address and status underneath. */
-export function VaultTitle({ vault }: { vault: VaultOverview }) {
+/** Vault name, symbol, address and state. */
+export function VaultTitle({ vault }: { vault: VaultSummary }) {
   const { config } = useApp();
+  const state = vault.flags.escapeMode
+    ? { text: "escape mode: in-kind redemption", tone: "text-red-700" }
+    : vault.flags.tradingHalted
+      ? { text: "trading halted by the loss stop", tone: "text-amber-700" }
+      : vault.record.checkpoints === 0n
+        ? { text: "waiting for its first proven NAV", tone: "text-ink-2" }
+        : {
+            text: vault.flags.navFresh ? "NAV proven and fresh" : "NAV overdue",
+            tone: vault.flags.navFresh ? "text-accent-ink" : "text-amber-700",
+          };
   return (
     <div>
       <h1 className="text-ink text-lg font-semibold tracking-tight">{vault.name}</h1>
@@ -24,45 +34,48 @@ export function VaultTitle({ vault }: { vault: VaultOverview }) {
         >
           {shortAddress(vault.address)}
         </a>{" "}
-        · {vault.paused ? <span className="text-amber-700">deposits paused</span> : "open"}
+        · <span className={state.tone}>{state.text}</span>
       </p>
     </div>
   );
 }
 
-/** Key figures for the vault and the connected wallet's position. */
-export function VaultStats({ vault }: { vault: VaultOverview }) {
-  const position = usePosition();
+/** The figures a follower decides on, all from proven NAVs. */
+export function VaultStats({ vault }: { vault: VaultSummary }) {
+  const checkpoints = useCheckpoints();
+  const m = metricsOf(vault.record, checkpoints.data ?? []);
+  const latest = checkpoints.data?.at(-1);
   const { asset } = vault;
-  const price = sharePrice(vault.totalAssets, vault.totalSupply, vault.shareDecimals);
-  const shares = position.data?.shares;
+  const price = latest ? wholeSharePrice(latest, vault.shareDecimals) : null;
+  const signed = (bps: number) => `${bps > 0 ? "+" : ""}${formatBps(bps)}`;
 
   return (
-    <dl className="border-line bg-line grid grid-cols-2 gap-px overflow-hidden rounded-[3px] border sm:grid-cols-4">
+    <dl className="border-line bg-line grid grid-cols-2 gap-px overflow-hidden rounded-[3px] border sm:grid-cols-3 lg:grid-cols-6">
       <Figure
-        label="Vault value"
+        label="Proven NAV"
         value={formatUnits(vault.totalAssets, asset.decimals, 2)}
         unit={asset.symbol}
       />
       <Figure
-        label={`Share price, per ${vault.symbol}`}
+        label={`Price per ${vault.symbol}`}
         value={price === null ? null : formatUnits(price, asset.decimals)}
         unit={asset.symbol}
-        hint={price === null ? "Set by the first deposit" : undefined}
       />
       <Figure
-        label="Your shares"
-        value={shares === undefined ? null : formatUnits(shares, vault.shareDecimals)}
-        unit={vault.symbol}
+        label="Return since first proof"
+        value={m.returnBps === null ? null : signed(m.returnBps)}
+        hint={m.annualizedBps === null ? undefined : `${signed(m.annualizedBps)} a year`}
       />
       <Figure
-        label="Your value"
-        value={
-          shares === undefined
-            ? null
-            : formatUnits(sharesValue(shares, vault.totalAssets, vault.totalSupply), asset.decimals, 2)
-        }
-        unit={asset.symbol}
+        label="Drawdown now"
+        value={formatBps(m.drawdownBps)}
+        hint={`Loss stop at ${formatBps(vault.guards.lossStopBps)}`}
+      />
+      <Figure label="Worst drawdown" value={formatBps(m.maxDrawdownBps)} />
+      <Figure
+        label="Leader's locked stake"
+        value={formatBps(leaderStakeBps(vault))}
+        hint={`Needs ${formatBps(vault.guards.minLeaderStakeBps)} to trade`}
       />
     </dl>
   );
@@ -76,7 +89,7 @@ function Figure({
 }: {
   label: string;
   value: string | null;
-  unit: string;
+  unit?: string;
   hint?: string;
 }) {
   return (

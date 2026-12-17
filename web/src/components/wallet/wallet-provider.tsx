@@ -13,7 +13,7 @@ import {
 } from "react";
 import { WalletAccountV6, type ProviderInterface } from "starknet";
 
-import { toAddress } from "@/lib/vault-client";
+import { toAddress } from "@/lib/felt";
 
 const LAST_WALLET_KEY = "private-vaults:last-wallet";
 

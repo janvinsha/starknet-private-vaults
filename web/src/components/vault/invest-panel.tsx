@@ -4,14 +4,14 @@ import { useState } from "react";
 
 import { Card } from "@/components/ui";
 import { DepositForm } from "@/components/vault/deposit-form";
-import { RedeemForm } from "@/components/vault/redeem-form";
 import { TestFaucet } from "@/components/vault/test-faucet";
-import type { VaultOverview } from "@/lib/vault-client";
+import { WithdrawForm } from "@/components/vault/withdraw-form";
+import type { VaultSummary } from "@/lib/vault";
 
 const TABS = ["Deposit", "Withdraw"] as const;
 
-export function InvestPanel({ vault }: { vault: VaultOverview }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Deposit");
+export function InvestPanel({ vault }: { vault: VaultSummary }) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>(vault.flags.escapeMode ? "Withdraw" : "Deposit");
   return (
     <Card flush>
       <div role="tablist" className="border-line flex gap-6 border-b px-4">
@@ -33,8 +33,8 @@ export function InvestPanel({ vault }: { vault: VaultOverview }) {
         ))}
       </div>
       <div className="p-4">
-        {tab === "Deposit" ? <DepositForm vault={vault} /> : <RedeemForm vault={vault} />}
-        <TestFaucet vault={vault} />
+        {tab === "Deposit" ? <DepositForm vault={vault} /> : <WithdrawForm vault={vault} />}
+        <TestFaucet asset={vault.asset} />
       </div>
     </Card>
   );

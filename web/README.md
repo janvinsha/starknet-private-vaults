@@ -1,62 +1,62 @@
 # Veilfund web app
 
-Next.js frontend for the `CopyTradingVault` contract. Depositors connect a Starknet wallet, see the
-vault's value, share price and holdings, and deposit or withdraw. The leader rebalances the vault
-from the Leader page.
+Next.js frontend for Veilfund private vaults. Anyone can open a vault and lead it; followers compare
+vaults by their proven NAV history and deposit. A vault's holdings and trades stay in Starknet's
+STRK20 privacy pool, so the app shows only what is public and proven: the NAV checkpoints, the
+return and drawdown built from them, the vault's fixed terms and the leader's locked stake.
 
-## Stack
+## Pages
 
-- [Next.js](https://nextjs.org/) 16 (App Router) and React 19
-- [starknet.js](https://starknetjs.com/) 11 for RPC reads and wallet accounts (`WalletAccountV6`)
-- [get-starknet](https://github.com/starknet-io/get-starknet) 6 for wallet discovery (Ready, Braavos
-  and other wallet-standard extensions)
-- [TanStack Query](https://tanstack.com/query) for cached, auto-refreshing reads
-- Tailwind CSS 4, ESLint, Prettier and Vitest
+| Page             | What it does                                                                                          |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `/`              | Overview of how the vaults work and what is live on this network                                      |
+| `/vaults`        | Explorer: every vault the factory created, sorted and filtered by proven return, drawdown, size, fees |
+| `/vaults/[addr]` | Proven stats, NAV chart and checkpoints, terms, deposit, withdraw, your statement, leader controls    |
+| `/create`        | Open a vault: tokens, guardian, a pool key made in the browser, fees and risk limits                  |
+| `/leader`        | The vaults you lead: lock stake, open NAV epochs, watch the withdrawal queue                          |
+| `/verify`        | Check a leader's holdings disclosure against the chain, and rebuild any depositor's statement         |
+
+Trades are not made from the browser. Each trade spends pool notes through a fresh shadow account,
+needs the guardian's co-signature and a STARK proof, so it runs from the guardian service in
+`../server` and its command line.
 
 ## Run it
 
 ```sh
-cp .env.example .env.local   # then fill in the RPC URL and vault address
+cp .env.example .env.local   # then fill in the RPC URL and the factory address
 npm install
 npm run dev
 ```
 
-| Variable                            | Purpose                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_STARKNET_RPC_URL`      | Starknet RPC endpoint (spec 0.9 or later) for the vault's network        |
-| `NEXT_PUBLIC_STARKNET_NETWORK`      | `sepolia` or `mainnet`; the app asks the wallet to match it              |
-| `NEXT_PUBLIC_VAULT_ADDRESS`         | Vault address from `deployments/sepolia.json`                            |
-| `NEXT_PUBLIC_PRIVATE_VAULT_ADDRESS` | Private vault; defaults to `deployments/sepolia-private.json` on Sepolia |
-| `NEXT_PUBLIC_TEST_FAUCET`           | `true` shows a button that mints mock USDC on Sepolia for demos          |
+| Variable                            | Purpose                                                                    |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_STARKNET_RPC_URL`      | Starknet RPC endpoint (spec 0.9 or later)                                  |
+| `NEXT_PUBLIC_STARKNET_NETWORK`      | `sepolia` or `mainnet`; the app asks the wallet to match it                |
+| `NEXT_PUBLIC_VAULT_FACTORY_ADDRESS` | The factory from the deploy bundle; empty shows a "not deployed yet" state |
+| `NEXT_PUBLIC_TEST_FAUCET`           | `true` shows a button that mints the mock base asset on Sepolia            |
 
 ## Layout
 
 ```
 src/
-  app/                  Invest (/) and Leader (/leader) pages
+  app/            Pages listed above
   components/
-    wallet/             Wallet discovery, connection and account state
-    vault/              Stats, holdings, deposit, withdraw, trade and faucet
-  hooks/                Vault queries, transaction lifecycle, debouncing
+    wallet/       Wallet discovery, connection and account state
+    vault/        Stats, NAV history, terms, deposit, withdraw, statement, leader panel, faucet
+  hooks/          Vault and factory queries, transaction lifecycle, debouncing
   lib/
-    abi/                Contract ABIs generated from the Cairo build
-    vault-client.ts     Typed reads and call builders for the vault
-    vault-math.ts       Share price, NAV share and slippage helpers
-    format.ts           Token amount parsing and formatting
-    config.ts           Environment validation
-scripts/sync-abis.mjs   Regenerates src/lib/abi after contract changes
+    felt.ts       Felt, u256 and ByteArray encoding shared by the clients
+    vault.ts      Typed reads and call builders for PrivateVault
+    factory.ts    Typed reads, create-vault checks and serialization for VaultFactory
+    metrics.ts    Return, drawdown, explorer sorting and depositor statements from checkpoints
+    disclosure.ts Holdings-commitment check for viewing-key disclosures
+    strk20.ts     Private deposits from a STRK20-capable wallet through a shadow account
+    create-form.ts, chart.ts, format.ts, errors.ts, config.ts
 ```
 
-## How a deposit works
-
-1. The app reads `preview_deposit` for the typed amount and sets the minimum shares 0.5% below it.
-2. It sends one multicall: `approve` on the asset (only when the allowance is short), then
-   `deposit(assets, receiver, min_shares)`.
-3. It waits for the transaction, then refreshes the vault and the wallet's position.
-
-Withdrawals call `redeem`, which pays a pro-rata slice of every holding. Leader trades call
-`execute_swap` with a minimum output from the oracle quote less the chosen tolerance; the vault
-also enforces its own oracle floor.
+`lib/factory.test.ts` and `lib/disclosure.test.ts` pin the same golden vectors as the Cairo tests
+(`tests/test_strk20_vectors.cairo`) and the guardian service, so the browser's key hash and
+holdings commitment are checked against the contracts.
 
 ## Checks
 
@@ -67,5 +67,3 @@ npm test
 npm run format:check
 npm run build
 ```
-
-After changing the contracts, run `scarb build` at the repository root and then `npm run sync-abis`.

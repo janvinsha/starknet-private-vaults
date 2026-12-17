@@ -1,26 +1,26 @@
 "use client";
 
-import { useApp, useVaultClient } from "@/components/providers";
 import { useReadyToTransact } from "@/components/network-guard";
+import { useApp } from "@/components/providers";
 import { TransactionStatus } from "@/components/transaction-status";
 import { Button } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { useTransaction } from "@/hooks/use-transaction";
-import type { VaultOverview } from "@/lib/vault-client";
+import { u256 } from "@/lib/felt";
+import type { TokenInfo } from "@/lib/vault";
 
 const FAUCET_WHOLE_UNITS = 1_000n;
 
-/** Mints test units of the vault's mock base asset to the connected wallet. */
-export function TestFaucet({ vault }: { vault: VaultOverview }) {
+/** On testnet, mints units of the vault's mock base asset to the connected wallet. */
+export function TestFaucet({ asset }: { asset: TokenInfo }) {
   const { config } = useApp();
-  const client = useVaultClient();
   const { address } = useWallet();
   const ready = useReadyToTransact();
   const tx = useTransaction();
   if (!config.testFaucet || !address) return null;
 
-  const { asset } = vault;
   const amount = FAUCET_WHOLE_UNITS * 10n ** BigInt(asset.decimals);
+  const call = { contractAddress: asset.address, entrypoint: "mint", calldata: [address, ...u256(amount)] };
 
   return (
     <div className="border-line mt-4 space-y-2 border-t pt-4">
@@ -28,7 +28,7 @@ export function TestFaucet({ vault }: { vault: VaultOverview }) {
         variant="secondary"
         className="w-full"
         disabled={!ready || tx.busy}
-        onClick={() => tx.send([client.testMintCall(asset.address, address, amount)])}
+        onClick={() => tx.send([call])}
       >
         Mint {FAUCET_WHOLE_UNITS.toLocaleString("en-US")} test {asset.symbol}
       </Button>
