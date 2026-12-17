@@ -30,7 +30,7 @@
 | Pragma                    | Real interface with staleness and source checks; `MockPragma` in tests and on Sepolia                                                                                 |
 | DEX                       | Any router the factory lists; `MockDex` in tests and on Sepolia                                                                                                       |
 | Guardian service          | Checks, trade planning, SNIP-12 co-signing, withdrawals, NAV inputs, disclosures, statements: real and unit-tested. Reading the vault's notes waits on indexer access |
-| App                       | Explorer, vault pages, create, lead, verify. Private deposits use the wallet's STRK20 API through the depositor's shadow account                                      |
+| App                       | Explorer, vault pages, create, lead, statements. It shows only what works end to end today; private deposits and disclosures join once they work on Sepolia           |
 
 ## Still needed from Starknet
 
