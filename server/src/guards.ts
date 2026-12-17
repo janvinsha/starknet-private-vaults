@@ -11,10 +11,10 @@ import type {
 const DAY = 86_400;
 
 /**
- * Decides whether the guardian co-signs a trade. The chain enforces the rules it can see
- * (NAV freshness, loss stop, leader stake, escape mode, the anonymizer's floor and size cap);
- * this repeats them so the server never signs something that will fail, and adds the rules
- * that need the private holdings: position size, turnover and cooldown.
+ * Decides whether the guardian co-signs a trade. The vault and the trade guard enforce the rules
+ * they can see (NAV freshness, loss stop, leader stake, escape mode, trade size, the oracle floor
+ * at signing and at execution); this repeats them so the guardian never signs something that will
+ * fail, and adds the rules that need the private holdings: position size, turnover and cooldown.
  */
 export class GuardEngine {
   constructor(
@@ -57,7 +57,8 @@ export class GuardEngine {
     const nav = navOf(state);
     const value = valueOf(trade.amountIn, priceIn, scaleIn);
 
-    if (value * BPS > nav * BigInt(this.server.maxTradeNavBps)) fail("trade too large for NAV");
+    const sizeLimit = Math.min(this.server.maxTradeNavBps, this.onchain.maxTradeBps);
+    if (value * BPS > nav * BigInt(sizeLimit)) fail("trade too large for NAV");
 
     const since = state.now - DAY;
     const turnover = history.filter((t) => t.at > since).reduce((sum, t) => sum + t.value, 0n);
@@ -69,7 +70,8 @@ export class GuardEngine {
 
     // Fair output and the lowest acceptable minimum.
     const fairOut = mulDivDown(value, scaleOut, priceOut);
-    const floor = mulDivUp(fairOut, BPS - BigInt(this.server.maxSlippageBps), BPS);
+    const slippage = Math.min(this.server.maxSlippageBps, this.onchain.maxSlippageBps);
+    const floor = mulDivUp(fairOut, BPS - BigInt(slippage), BPS);
     if (trade.minAmountOut < floor) fail("minimum output below slippage limit");
 
     if (trade.tokenOut !== state.baseAsset) {

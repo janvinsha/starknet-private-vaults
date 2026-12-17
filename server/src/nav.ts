@@ -148,17 +148,28 @@ export function expectedOutput(input: NavReportInput, snapshot: SnapshotInfo): b
   }
   let nav = 0n;
   input.tokens.forEach((t, i) => (nav += mulDivDown(totals[i]!, t.price, t.scale)));
-  const holdingsData: bigint[] = [BigInt(input.tokens.length)];
-  input.tokens.forEach((t, i) => holdingsData.push(t.token, ...u256(totals[i]!)));
-  holdingsData.push(input.holdingsSalt);
   return [
     input.vault,
     snapshot.epoch,
     snapshot.snapshotHash,
     ...u256(nav),
-    poseidon(holdingsData),
+    holdingsCommitment(
+      input.tokens.map((t, i) => ({ token: t.token, amount: totals[i]! })),
+      input.holdingsSalt,
+    ),
     nullifierKeyHash(input.ownerPrivateKey),
   ];
+}
+
+/**
+ * The commitment a NAV report publishes to the vault's holdings per token. Revealing the amounts
+ * and the salt lets anyone check them against the report; without the salt it reveals nothing.
+ */
+export function holdingsCommitment(holdings: { token: bigint; amount: bigint }[], salt: bigint) {
+  const data: bigint[] = [BigInt(holdings.length)];
+  for (const h of holdings) data.push(h.token, ...u256(h.amount));
+  data.push(salt);
+  return poseidon(data);
 }
 
 /** Serializes `NavReportInput` in Cairo Serde order: the calldata of `report_nav`. */

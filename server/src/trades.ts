@@ -1,8 +1,6 @@
 import { BPS, mulDivDown, mulDivUp, navOf, valueOf } from "./math.js";
 import type { Address, ServerGuards, TradeRequest, VaultState } from "./types.js";
 
-const U128_MAX = (1n << 128n) - 1n;
-
 /**
  * Splits a move from `tokenIn` to `tokenOut` worth `value` (base-asset units) into trades no
  * larger than the per-trade cap, each with its minimum output at the slippage limit.
@@ -35,31 +33,4 @@ export function planTrades(
     remaining -= slice;
   }
   return trades;
-}
-
-/**
- * Calldata for `PrivateSwapAnonymizer::privacy_invoke`, in Cairo Serde order. The leader's
- * wallet puts this in the STRK20 invoke action; the pool forwards it unchanged.
- */
-export function privacyInvokeCalldata(
-  trade: TradeRequest,
-  noteId: bigint,
-  route: bigint[] = [],
-): string[] {
-  if (trade.amountIn > U128_MAX || trade.minAmountOut > U128_MAX) {
-    throw new Error("amount does not fit in u128");
-  }
-  return [
-    trade.tokenIn,
-    hex(trade.amountIn),
-    trade.tokenOut,
-    hex(trade.minAmountOut),
-    hex(noteId),
-    hex(BigInt(route.length)),
-    ...route.map(hex),
-  ];
-}
-
-function hex(value: bigint): string {
-  return "0x" + value.toString(16);
 }

@@ -16,6 +16,8 @@ export const onchainGuards: OnchainGuards = {
   depositorCap: 0n,
   escapeDelay: 259_200n,
   escapeUnshieldWindow: 172_800n,
+  maxTradeBps: 5_000,
+  maxSlippageBps: 100,
 };
 
 export const serverGuards: ServerGuards = {

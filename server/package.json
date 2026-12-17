@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Strategy server for the private copy-trading vault: holds the vault's viewing key and guardian key, checks guards, plans trades and withdrawals, and drives NAV proofs.",
+  "description": "Guardian service for Veilfund private vaults: checks each trade against the vault guards, co-signs the pool actions, and builds viewing-key disclosures and depositor statements.",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",

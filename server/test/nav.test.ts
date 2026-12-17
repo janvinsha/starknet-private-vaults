@@ -51,7 +51,7 @@ describe("NAV report input", () => {
   });
 
   it("serializes in Cairo order", () => {
-    // vault, key, tokens len, 2 tokens * 9, notes len, 2 notes * 4, salt
-    expect(serializeNavReportInput(input)).toHaveLength(3 + 18 + 1 + 8 + 1);
+    // vault, key, tokens len, 2 tokens * 7, notes len, 2 notes * 4, salt
+    expect(serializeNavReportInput(input)).toHaveLength(3 + 14 + 1 + 8 + 1);
   });
 });

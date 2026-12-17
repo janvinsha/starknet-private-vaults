@@ -2,17 +2,22 @@ import type { ServerGuards } from "./types.js";
 
 export interface Config {
   rpcUrl: string;
-  vault: string;
-  vaultAccount: string;
-  anonymizer: string;
+  chainId: string;
+  vault: bigint;
+  anonymizer: bigint;
+  tradeGuard: bigint;
+  routers: bigint[];
   port: number;
   dataDir: string;
+  guardianAddress: bigint;
   guardianPrivateKey: bigint;
-  viewingKey: bigint;
+  /** Bearer token the leader's app sends; the API refuses requests without it. */
+  apiToken: string;
+  maxApprovalLife: bigint;
   guards: ServerGuards;
 }
 
-const SECRET_KEYS = new Set(["guardianPrivateKey", "viewingKey"]);
+const SECRET_KEYS = new Set(["guardianPrivateKey", "apiToken"]);
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const need = (name: string) => {
@@ -20,15 +25,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (!value) throw new Error(`missing ${name}`);
     return value;
   };
+  const apiToken = need("API_TOKEN");
+  if (apiToken.length < 32) throw new Error("API_TOKEN must be at least 32 characters");
   return {
     rpcUrl: need("STARKNET_RPC_URL"),
-    vault: need("VAULT_ADDRESS"),
-    vaultAccount: need("VAULT_ACCOUNT_ADDRESS"),
-    anonymizer: need("ANONYMIZER_ADDRESS"),
+    chainId: env.CHAIN_ID ?? "SN_SEPOLIA",
+    vault: BigInt(need("VAULT_ADDRESS")),
+    anonymizer: BigInt(need("ANONYMIZER_ADDRESS")),
+    tradeGuard: BigInt(need("TRADE_GUARD_ADDRESS")),
+    routers: need("ROUTER_ADDRESSES").split(",").map((r) => BigInt(r.trim())),
     port: Number(env.PORT ?? 8787),
     dataDir: env.DATA_DIR ?? "data",
+    guardianAddress: BigInt(need("GUARDIAN_ADDRESS")),
     guardianPrivateKey: BigInt(need("GUARDIAN_PRIVATE_KEY")),
-    viewingKey: BigInt(need("VAULT_VIEWING_KEY")),
+    apiToken,
+    maxApprovalLife: BigInt(env.MAX_APPROVAL_LIFE_SECONDS ?? 600),
     guards: {
       maxTradeNavBps: Number(env.MAX_TRADE_NAV_BPS ?? 1_000),
       maxDailyTurnoverBps: Number(env.MAX_DAILY_TURNOVER_BPS ?? 5_000),
@@ -44,7 +55,13 @@ export function redact(config: Config): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(config).map(([k, v]) => [
       k,
-      SECRET_KEYS.has(k) ? "[redacted]" : typeof v === "bigint" ? v.toString() : v,
+      SECRET_KEYS.has(k)
+        ? "[redacted]"
+        : typeof v === "bigint"
+          ? "0x" + v.toString(16)
+          : Array.isArray(v)
+            ? v.map((x) => (typeof x === "bigint" ? "0x" + x.toString(16) : x))
+            : v,
     ]),
   );
 }

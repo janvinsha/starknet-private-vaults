@@ -1,11 +1,18 @@
 //! Fixed vectors shared with `server/test/fixtures/strk20-vectors.json`, so the TypeScript
 //! hashing in `server/src/nav.ts` and the Cairo hashing here cannot drift apart.
 
+use private_vaults::approval::actions_hash;
 use private_vaults::nav_hash::{
     TokenSnapshot, holdings_commitment, nav_output, nullifier_key_hash, snapshot_hash, tokens_hash,
 };
+use private_vaults::strk20::actions::{
+    ClientAction, ComputeAndInvokeInput, CreateEncNoteInput, CreateOpenNoteInput, UseNoteInput,
+    WithdrawInput,
+};
 use private_vaults::strk20::hashes;
 use private_vaults::strk20::proof_facts::message_hash;
+use private_vaults::strk20::shadow::{CollectPolicy, OpenNote};
+use starknet::account::Call;
 use starknet::ContractAddress;
 
 const SENDER: felt252 = 0x5e4d;
@@ -83,5 +90,76 @@ fn test_nav_output_matches_typescript() {
     assert_eq!(
         message_hash(addr(0xbeef), output.span()),
         0x72532a88e6c5b276efffb8e82217c969c4173c42761f5b9ee05a8ee91d1d02b,
+    );
+}
+
+/// One shadow trade's actions, built the same way in `server/test/actions.test.ts`, so the hash
+/// the signers approve in the browser is the hash the vault recomputes from the pool call.
+#[test]
+fn test_trade_actions_hash_matches_typescript() {
+    let token_in = addr(0x1);
+    let token_out = addr(TOKEN);
+    let amount_in: u256 = 3_000_000_000;
+    let min_out: u256 = 995_000_000_000_000_000;
+    let mut begin = array![];
+    (token_in, token_out).serialize(ref begin);
+    let mut approve = array![0xde];
+    amount_in.serialize(ref approve);
+    let mut swap = array![];
+    (token_in, token_out, amount_in, min_out).serialize(ref swap);
+    let mut end = array![];
+    min_out.serialize(ref end);
+    let calls = array![
+        Call { to: addr(0x6a), selector: selector!("begin"), calldata: begin.span() },
+        Call { to: token_in, selector: selector!("approve"), calldata: approve.span() },
+        Call { to: addr(0xde), selector: selector!("swap"), calldata: swap.span() },
+        Call { to: addr(0x6a), selector: selector!("end"), calldata: end.span() },
+    ];
+    let notes = array![
+        OpenNote { note_id: 0xabc, token: token_out, collect_policy: CollectPolicy::All },
+    ]
+        .span();
+    let mut invoke = array![];
+    (calls, notes).serialize(ref invoke);
+    let actions = array![
+        ClientAction::UseNote(UseNoteInput { channel_key: 0xc4, token: token_in, index: 0 }),
+        ClientAction::CreateOpenNote(
+            CreateOpenNoteInput {
+                recipient_addr: addr(VAULT),
+                recipient_public_key: 0x1234,
+                token: token_out,
+                index: 1,
+                random: 'T',
+            },
+        ),
+        ClientAction::Withdraw(
+            WithdrawInput {
+                to_addr: addr(0x5bad), token: token_in, amount: 3_000_000_000, random: 'T',
+            },
+        ),
+        ClientAction::ComputeAndInvoke(
+            ComputeAndInvokeInput {
+                contract_address: addr(0xa1),
+                compute_additional_data: array!['VEILFUND', 7].span(),
+                invoke_additional_data: invoke.span(),
+            },
+        ),
+        ClientAction::CreateEncNote(
+            CreateEncNoteInput {
+                recipient_addr: addr(VAULT),
+                recipient_public_key: 0x1234,
+                token: token_in,
+                amount: 7_000_000_000,
+                index: 2,
+                salt: 77,
+            },
+        ),
+    ]
+        .span();
+    let mut encoded = array![];
+    actions.serialize(ref encoded);
+    assert_eq!(
+        actions_hash(encoded.span()),
+        0x24a545f7da083c70153adb1f4482ff7f1ac06f7368a1f5f791c961dd8075730,
     );
 }
