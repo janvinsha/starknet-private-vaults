@@ -105,7 +105,7 @@ The guardian service and the app need Node 20.9 or later.
 
 ```sh
 cd server && npm ci && npm test        # 49 tests
-cd web && npm ci && npm test           # 59 tests
+cd web && npm ci && npm test           # 60 tests
 ```
 
 The pool key hash, note and nullifier hashes and holdings commitment are pinned to the same test
@@ -123,6 +123,24 @@ The script publishes the four contracts, wires them to Starknet's STRK20 pool an
 deploys test tokens, test prices and a test DEX, and opens one demo vault from your account. It is
 resumable and prints the app's settings at the end. See
 [scripts/deploy/README.md](scripts/deploy/README.md).
+
+## Live on Sepolia
+
+Deployed on 17 December 2026 with `vault-deploy-v6`. All addresses and transactions are in
+[deployments/sepolia.json](deployments/sepolia.json).
+
+| Contract                  | Address                                                              |
+| ------------------------- | -------------------------------------------------------------------- |
+| VaultFactory              | `0x5af389f79a531044de172a68b7908f40cd08632e3dd5524282c36aea99a0050`  |
+| TradeGuard                | `0x6a1df118754d005c7f5e705fcb9d4f0527be4c5e999c8f6b8ab3fd203973364`  |
+| NavReporter               | `0x616ac25b77a131c479e8c24d5686b47c79651e47fb65b1faa8d5d34065028eb`  |
+| Demo vault (ETH and STRK) | `0x396cf4bdeea0a0b648674f8de0756758ec78b68d0765d251160d9fc08278eed`  |
+| STRK20 pool (StarkWare)   | `0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91` |
+| Shadow-account anonymizer | `0x010a2285310c107c731d997afc147afb7495daff6397c2d242133d9fe8d9b147` |
+
+The demo vault has its leader stake (100 tUSDC) and one deposit (1,000 tUSDC), and its first
+NAV snapshot is taken. The deposits sit in the vault's own balance until the leader and the
+guardian shield them into pool notes. Its proven NAV reads 0 until the first NAV proof lands.
 
 ## Run the app
 

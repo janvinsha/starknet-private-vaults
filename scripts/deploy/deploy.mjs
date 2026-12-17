@@ -340,7 +340,8 @@ async function main() {
   console.log(`  Demo vault is from the factory: ${BigInt((await read(provider, addrs.factory, "is_vault", [vault]))[0]) === 1n ? "yes" : "NO"}`);
   console.log(`  Demo vault leader is you: ${BigInt((await read(provider, vault, "leader"))[0]) === BigInt(me) ? "yes" : "NO"}`);
   console.log(`  Demo vault guardian: ${BigInt((await read(provider, vault, "guardian"))[0]) === BigInt(addrs.guardian) ? "the new guardian account" : "NOT the guardian account"}`);
-  console.log(`  Demo vault holds: ${Number(fromU256(await read(provider, vault, "total_assets"))) / 1e6} tUSDC`);
+  console.log(`  Demo vault's tUSDC, not yet shielded into pool notes: ${Number(fromU256(await read(provider, addrs.usdc, "balance_of", [vault]))) / 1e6}`);
+  console.log(`  Demo vault's proven NAV: ${Number(fromU256(await read(provider, vault, "total_assets"))) / 1e6} tUSDC (0 until the first NAV proof)`);
   const snap = await read(provider, vault, "latest_snapshot");
   console.log(`  Latest snapshot epoch: ${BigInt(snap[0])} (its NAV proof waits on the prover)`);
 

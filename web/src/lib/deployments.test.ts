@@ -9,6 +9,12 @@ describe("factoryAddressFor", () => {
     }
   });
 
+  it("matches the Sepolia factory in deployments/sepolia.json", () => {
+    expect(factoryAddressFor("sepolia")).toBe(
+      "0x5af389f79a531044de172a68b7908f40cd08632e3dd5524282c36aea99a0050",
+    );
+  });
+
   it("has nothing on mainnet yet", () => {
     expect(factoryAddressFor("mainnet")).toBeNull();
   });

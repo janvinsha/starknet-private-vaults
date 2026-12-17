@@ -1,0 +1,33 @@
+{
+  "network": "sepolia",
+  "deployedAt": "2026-12-17",
+  "bundle": "vault-deploy-v6",
+  "starkware": {
+    "pool": "0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91",
+    "anonymizer": "0x010a2285310c107c731d997afc147afb7495daff6397c2d242133d9fe8d9b147"
+  },
+  "veilfund": {
+    "factory": "0x5af389f79a531044de172a68b7908f40cd08632e3dd5524282c36aea99a0050",
+    "tradeGuard": "0x6a1df118754d005c7f5e705fcb9d4f0527be4c5e999c8f6b8ab3fd203973364",
+    "navReporter": "0x616ac25b77a131c479e8c24d5686b47c79651e47fb65b1faa8d5d34065028eb"
+  },
+  "testStandIns": {
+    "usdc": "0x624d9cd9ec8652a4dbc2486f1f392c14192eefeef0a857ce702d62c7415a133",
+    "weth": "0xa039f22da5d094e997aa77408fec7c39775de77e5340bcc3dfcd44c0b85d95",
+    "strk": "0x4bad2a564c24662c9c5c01a5b54315bde747557e5257ed80942ea8cc53059cc",
+    "pragma": "0x6ac60d4321f88a1c1a58b6d7ad82fe2368b1d9a0459ac8eada0a81bce1f3be6",
+    "dex": "0x19344cd4f954f40d5b75550136b890671b871df5c76677ed9f5539230231eff"
+  },
+  "demoVault": {
+    "name": "Veilfund demo: ETH and STRK",
+    "vault": "0x396cf4bdeea0a0b648674f8de0756758ec78b68d0765d251160d9fc08278eed",
+    "guardian": "0x14ba7e2a24cf141d9d70bd376c2dda8f336b1c353dc03b474a2e60a3dfc450b"
+  },
+  "transactions": {
+    "deploy": "0x4bec279bf2228751cd312c79edd8958f3606b201b613d95270b1798e9fa33e8",
+    "createVault": "0x338db7e18c49e1b5d917557452b8457573301dd042c14c73512bd6ab3af45fa",
+    "leaderStake": "0x627b833a9ce2dd07fb9429954919b05bb860ea914d3bc356177c8f62ba7e5e9",
+    "deposit": "0x1b90a8149732fafce31a404d028725ef9d0983e719ba26bafc224bbd436d853",
+    "snapshot": "0x7c4fe2fddf811b7b149363d1c053276accfbdb9b760a2085dfdc3da39db4e21"
+  }
+}
