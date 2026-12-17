@@ -18,9 +18,9 @@ import { formatDuration } from "@/lib/vault-math";
 const now = () => BigInt(Math.floor(Date.now() / 1000));
 
 /**
- * Withdrawals are queued: the shares lock with the vault, and the guardian pays the request at
- * the next proven NAV. If it waits past the escape delay, anyone can switch the vault to escape
- * mode, where every holder redeems a slice of each token directly.
+ * Withdrawals are queued: the shares lock with the vault until the request is paid. If it waits past
+ * the escape delay, the holder can switch the vault to escape mode, where every holder redeems a
+ * slice of each token directly.
  */
 export function WithdrawForm({ vault }: { vault: VaultSummary }) {
   const client = useVaultClient();
@@ -82,7 +82,7 @@ export function WithdrawForm({ vault }: { vault: VaultSummary }) {
       <p className="text-ink-2 text-[13px]">
         {problem ??
           (preview.data !== undefined && shares && !escape
-            ? `Worth about ${formatUnits(preview.data, vault.asset.decimals)} ${vault.asset.symbol} at the latest proven NAV, after the exit fee. You are paid at the next proven NAV.`
+            ? `Worth about ${formatUnits(preview.data, vault.asset.decimals)} ${vault.asset.symbol} at the latest proven NAV, after the exit fee. If it isn't paid within ${formatDuration(vault.guards.escapeDelay)}, you can open the escape hatch.`
             : `Your shares: ${address ? formatUnits(owned, vault.shareDecimals) : "—"} ${vault.symbol}`)}
       </p>
       <Button className="w-full" onClick={submit} disabled={!canSubmit}>
@@ -91,7 +91,9 @@ export function WithdrawForm({ vault }: { vault: VaultSummary }) {
       <TransactionStatus
         state={tx.state}
         successText={
-          escape ? "Redeemed." : "Withdrawal requested. The guardian pays it at the next proven NAV."
+          escape
+            ? "Redeemed."
+            : `Withdrawal requested. If it isn't paid within ${formatDuration(vault.guards.escapeDelay)}, you can open the escape hatch.`
         }
       />
       {pending.length > 0 && <PendingWithdrawals vault={vault} requests={pending} />}

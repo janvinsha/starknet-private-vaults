@@ -23,11 +23,7 @@ const STEPS = [
   },
 ];
 
-const PRIVATE = [
-  "What the vault holds",
-  "Each trade the leader makes",
-  "Where a deposit came from, when it's paid from a private balance",
-];
+const PRIVATE = ["What the vault holds", "Each trade the leader makes"];
 
 const PUBLIC = [
   "The NAV and share price, each with a proof behind it",
@@ -84,7 +80,7 @@ export default function HomePage() {
         <p className="text-ink-2 -mt-2 mb-6 max-w-2xl leading-relaxed">
           When a trader&apos;s positions sit on chain in the open, anyone can copy them for free or front-run
           their next move. Veilfund keeps the strategy private and the numbers you need to trust public.
-          Auditors and depositors can check the details with a viewing key.
+          Anyone can rebuild a depositor&apos;s statement from the proven record.
         </p>
         <div className="grid gap-4 md:grid-cols-2">
           <ListCard title="Stays private" items={PRIVATE} tone="private" />
@@ -130,6 +126,10 @@ export default function HomePage() {
           <StatusRow tag="Waiting" tone="waiting">
             NAV proofs need Starknet&apos;s prover. Until a vault&apos;s first proven NAV lands, its return
             and drawdown stay blank.
+          </StatusRow>
+          <StatusRow tag="Waiting" tone="waiting">
+            Moving deposits into the pool, trading and private deposits are in the contracts, but they wait on
+            Starknet&apos;s screening and note indexer, so the app doesn&apos;t offer them yet.
           </StatusRow>
           <StatusRow tag="Mocked" tone="mocked">
             On testnet the DEX and the token prices are mocks. A real DEX route and live Pragma prices come
@@ -184,7 +184,6 @@ function LedgerCard() {
   const rows = [
     { label: "Vault holdings", seen: "Hidden" },
     { label: "Leader's last trade", seen: "Hidden" },
-    { label: "Your private deposit", seen: "Note in the pool" },
     { label: "Share price", seen: "Public, with proof" },
   ];
   return (

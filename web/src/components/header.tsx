@@ -16,7 +16,7 @@ const LINKS = [
   { href: "/vaults", label: "Explore" },
   { href: "/create", label: "Create" },
   { href: "/leader", label: "Lead" },
-  { href: "/verify", label: "Verify" },
+  { href: "/statements", label: "Statements" },
 ];
 
 export function Header() {

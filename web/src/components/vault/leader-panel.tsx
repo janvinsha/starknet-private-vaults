@@ -6,11 +6,11 @@ import { useState } from "react";
 import { useReadyToTransact } from "@/components/network-guard";
 import { useVaultClient } from "@/components/providers";
 import { TransactionStatus } from "@/components/transaction-status";
-import { AmountInput, Button, Card, Notice } from "@/components/ui";
+import { AmountInput, Button, Card } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useTransaction } from "@/hooks/use-transaction";
-import { useCheckpoints, usePosition, useWithdrawalQueue } from "@/hooks/use-vault";
+import { usePosition, useWithdrawalQueue } from "@/hooks/use-vault";
 import { formatBps, formatUnits, parseUnits, shortAddress, toInputValue } from "@/lib/format";
 import { leaderStakeBps } from "@/lib/metrics";
 import type { VaultSummary } from "@/lib/vault";
@@ -19,19 +19,13 @@ import { formatDuration, withSlippage } from "@/lib/vault-math";
 const STAKE_TOLERANCE_BPS = 50;
 const now = () => BigInt(Math.floor(Date.now() / 1000));
 
-/** What the leader does from the browser: lock a stake, open NAV epochs and watch the queue. */
+/** What the leader does from the browser: lock a stake and watch the withdrawal queue. */
 export function LeaderPanel({ vault }: { vault: VaultSummary }) {
   return (
     <Card title="Lead this vault">
       <div className="space-y-6">
         <StakeForm vault={vault} />
-        <EpochControl vault={vault} />
         <Queue vault={vault} />
-        <Notice>
-          Trades run in the STRK20 pool through a fresh shadow account each time, so they need your pool key,
-          the guardian&apos;s co-signature and a STARK proof. That runs from the guardian service and its
-          command line, not from a browser wallet.
-        </Notice>
       </div>
     </Card>
   );
@@ -88,8 +82,8 @@ function StakeForm({ vault }: { vault: VaultSummary }) {
       <h3 className="text-ink text-[13px] font-semibold">Your locked stake</h3>
       <p className="text-ink-2 text-[13px]">
         {formatUnits(vault.leaderLockedShares, vault.shareDecimals)} {vault.symbol} locked, {formatBps(stake)}{" "}
-        of all shares. The vault needs {formatBps(vault.guards.minLeaderStakeBps)} before it allows trades
-        {short ? ", so trading is off until you add more." : "."}
+        of all shares. The vault&apos;s terms ask for {formatBps(vault.guards.minLeaderStakeBps)}
+        {short ? ", so add more to meet them." : "."}
       </p>
       <AmountInput
         id="leader-stake"
@@ -105,50 +99,6 @@ function StakeForm({ vault }: { vault: VaultSummary }) {
         Lock stake
       </Button>
       <TransactionStatus state={tx.state} successText="Stake locked. Followers see it on the vault page." />
-    </section>
-  );
-}
-
-function EpochControl({ vault }: { vault: VaultSummary }) {
-  const client = useVaultClient();
-  const ready = useReadyToTransact();
-  const tx = useTransaction();
-  const checkpoints = useCheckpoints();
-  const { snapshot, guards } = vault;
-  const first = snapshot.epoch === 0n;
-  const provenUpTo = checkpoints.data?.at(-1)?.epoch ?? 0n;
-  const waitingForProof = !first && provenUpTo < snapshot.epoch;
-  const earliest = first
-    ? 0n
-    : snapshot.timestamp + (waitingForProof ? guards.maxNavAge : guards.minEpochInterval);
-  const wait = earliest > now() ? earliest - now() : 0n;
-  const status = first
-    ? "No NAV epoch is open yet. Open the first one, then the guardian proves its NAV."
-    : waitingForProof
-      ? `Epoch ${snapshot.epoch} is open and waiting for its NAV proof.`
-      : `Epoch ${snapshot.epoch} is proven.`;
-
-  return (
-    <section className="space-y-3">
-      <h3 className="text-ink text-[13px] font-semibold">NAV epochs</h3>
-      <p className="text-ink-2 text-[13px]">
-        {status}{" "}
-        {wait > 0n
-          ? `The next epoch can open in ${formatDuration(wait)}.`
-          : "Anyone can open the next epoch now."}
-      </p>
-      <Button
-        variant="secondary"
-        className="w-full"
-        disabled={!ready || tx.busy || wait > 0n || vault.flags.escapeMode}
-        onClick={() => tx.send([client.snapshotCall()])}
-      >
-        Open the next NAV epoch
-      </Button>
-      <TransactionStatus
-        state={tx.state}
-        successText="Epoch opened. The guardian service proves its NAV next."
-      />
     </section>
   );
 }
@@ -181,8 +131,8 @@ function Queue({ vault }: { vault: VaultSummary }) {
         </ul>
       )}
       <p className="text-muted text-xs">
-        The guardian service pays these at the next proven NAV. Past{" "}
-        {formatDuration(vault.guards.escapeDelay)}, any holder can open the escape hatch.
+        Past {formatDuration(vault.guards.escapeDelay)}, the holder can open the escape hatch and redeem in
+        kind.
       </p>
     </section>
   );

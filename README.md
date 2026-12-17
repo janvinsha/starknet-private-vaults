@@ -40,8 +40,8 @@ There are no public vaults. Every vault is private.
    kind.
 8. **Disclose.** The vault registers a STRK20 viewing key with the pool, so the pool's auditor can
    read its notes. Each proven NAV also commits to the holdings per token, salted; the leader can
-   give an auditor the amounts and salt for any epoch, and the app's verify page checks them
-   against the chain. Any depositor's statement can be rebuilt from public events.
+   give an auditor the amounts and salt for any epoch to check against the chain. Any depositor's
+   statement can be rebuilt from public events.
 
 ## The four contracts
 
@@ -84,7 +84,7 @@ src/              The four contracts, shared types, Pragma pricing, STRK20 forma
 tests/            snforge tests
 server/           Guardian service: checks and co-signs trades, plans withdrawals, builds NAV
                   inputs, holdings disclosures and depositor statements
-web/              Next.js app: explorer, vault pages, create, lead, verify
+web/              Next.js app: explorer, vault pages, create, lead, statements
 scripts/deploy/   Sepolia deploy script
 docs/             Spec, threat model, architecture
 ```
@@ -105,7 +105,7 @@ The guardian service and the app need Node 20.9 or later.
 
 ```sh
 cd server && npm ci && npm test        # 49 tests
-cd web && npm ci && npm test           # 60 tests
+cd web && npm ci && npm test           # 56 tests
 ```
 
 The pool key hash, note and nullifier hashes and holdings commitment are pinned to the same test
@@ -156,11 +156,13 @@ npm run dev
 | `/vaults`        | Explorer: every vault, sorted by proven return, drawdown, size, stake or fees   |
 | `/vaults/[addr]` | Proven stats and NAV history, terms, deposit, withdraw, your statement          |
 | `/create`        | Open a vault: tokens, guardian, a pool key made in the browser, fees and limits |
-| `/leader`        | Your vaults: lock stake, open NAV epochs, watch the withdrawal queue            |
-| `/verify`        | Check a holdings disclosure against the chain, and rebuild any statement        |
+| `/leader`        | Your vaults: lock stake, watch the withdrawal queue                             |
+| `/statements`    | Rebuild any depositor's statement from the proven record                        |
 
-Trades are not made from the browser: each one needs the guardian's co-signature and a STARK
-proof, so it runs from the guardian service.
+The app shows only what works end to end today. Shielding deposits into the pool, trades, NAV
+proving, guardian payouts, private deposits and holdings disclosures are in the contracts and the
+guardian service, and come into the app once they work on Sepolia. Until then a withdrawal that
+isn't paid can always leave through the escape hatch.
 
 ## Run the guardian service
 
@@ -194,8 +196,8 @@ published code at commit `11664fb`; the guardian service's checks, planning and 
 - Shielding the vault's deposits into the pool needs Starknet's screening for the vault.
 - Note discovery: the guardian service cannot read the vault's notes until it has indexer access,
   so it signs no trades yet.
-- Withdrawing shares bought by a private deposit (they sit in the depositor's shadow account) is
-  not in the app yet.
+- Withdrawal payouts: nothing pays a request at the next NAV yet, so the escape hatch is the way out.
+- Private deposits and holdings disclosures are not in the app yet.
 - Deposits through the Privacy Bridge from other chains are not wired.
 - Starknet's Enclave is not public, so confidential composition uses the pool and shadow accounts.
 

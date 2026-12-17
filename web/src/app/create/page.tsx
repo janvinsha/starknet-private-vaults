@@ -116,8 +116,7 @@ export default function CreateVaultPage() {
           <div className="space-y-3 text-sm">
             <p className="text-ink-2">
               {name.trim()} is at <span className="text-ink font-mono">{shortAddress(created)}</span> and you
-              lead it. Next, lock your own stake on the vault page, then open its first NAV epoch so the
-              guardian service can prove it.
+              lead it. Next, lock your own stake from the Lead page.
             </p>
             <Link
               href={`/vaults/${created}`}
@@ -136,9 +135,8 @@ export default function CreateVaultPage() {
       <div>
         <h1 className="text-ink text-lg font-semibold tracking-tight">Create a vault</h1>
         <p className="text-ink-2 mt-0.5 text-sm">
-          Your wallet becomes the leader. The vault&apos;s money lives as notes in the STRK20 privacy pool,
-          every trade needs you and a guardian you name, and its NAV is proven before anyone can price shares
-          off it. These terms are fixed once the vault exists.
+          Your wallet becomes the leader. You name a guardian account and make the vault&apos;s pool key here,
+          because the vault needs both from the start. These terms are fixed once the vault exists.
         </p>
       </div>
 
@@ -233,7 +231,7 @@ export default function CreateVaultPage() {
           <div className="space-y-4 text-sm">
             <Field
               id="guardian"
-              label="Guardian account: co-signs every trade within the vault's limits and proves each NAV"
+              label="Guardian account: the vault's second signer, separate from your wallet"
             >
               <input
                 id="guardian"
@@ -245,9 +243,9 @@ export default function CreateVaultPage() {
             </Field>
             <div className="space-y-2">
               <p className="text-ink-2">
-                The pool key opens the vault&apos;s notes. It&apos;s made here in your browser and never sent
-                anywhere. The vault only stores its hash. You and the guardian service each keep a copy. If
-                both are lost, the vault&apos;s funds can&apos;t move.
+                The vault needs a pool key, fixed when it&apos;s created. It&apos;s made here in your browser
+                and never sent anywhere, and the vault only stores its hash. The file you download is the only
+                copy, so keep it safe.
               </p>
               {poolKey ? (
                 <div className="space-y-2">
@@ -269,7 +267,7 @@ export default function CreateVaultPage() {
                       checked={keySaved}
                       onChange={(e) => setKeySaved(e.target.checked)}
                     />
-                    I saved the key file somewhere safe and will give the guardian service its copy privately.
+                    I saved the key file somewhere safe.
                   </label>
                 </div>
               ) : (

@@ -115,7 +115,7 @@ export function poolKeyFile(vaultName: string, key: bigint, keyHash: bigint, net
   return JSON.stringify(
     {
       warning:
-        "This key opens every note this vault holds in the STRK20 pool. Keep it offline. Only you and the guardian service should hold it. If both copies are lost, the vault's funds cannot be moved.",
+        "This key opens every note this vault holds in the STRK20 pool. Keep it offline and share it with no one. This file is the only copy.",
       vault_name: vaultName,
       network,
       pool_key: `0x${key.toString(16)}`,

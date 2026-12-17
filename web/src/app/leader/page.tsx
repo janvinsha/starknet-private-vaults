@@ -21,8 +21,7 @@ export default function LeadPage() {
         <div className="min-w-0">
           <h1 className="text-ink text-lg font-semibold tracking-tight">Lead a vault</h1>
           <p className="text-ink-2 mt-0.5 text-sm">
-            Any wallet can open a vault and lead it. Lock your own stake, open NAV epochs for the guardian to
-            prove, and keep an eye on withdrawals.
+            Any wallet can open a vault and lead it. Lock your own stake and keep an eye on withdrawals.
           </p>
         </div>
         <Link

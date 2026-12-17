@@ -33,7 +33,7 @@ export function StatementCard({ vault }: { vault: VaultSummary }) {
       ) : !statement ? (
         <p className="text-ink-2 text-[13px]">
           You hold {formatUnits(shares, vault.shareDecimals)} {vault.symbol}. Their value shows here once the
-          guardian proves the vault&apos;s first NAV.
+          vault&apos;s first NAV is proven.
         </p>
       ) : (
         <div className="space-y-3">

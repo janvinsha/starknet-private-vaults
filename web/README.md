@@ -13,12 +13,11 @@ return and drawdown built from them, the vault's fixed terms and the leader's lo
 | `/vaults`        | Explorer: every vault the factory created, sorted and filtered by proven return, drawdown, size, fees |
 | `/vaults/[addr]` | Proven stats, NAV chart and checkpoints, terms, deposit, withdraw, your statement, leader controls    |
 | `/create`        | Open a vault: tokens, guardian, a pool key made in the browser, fees and risk limits                  |
-| `/leader`        | The vaults you lead: lock stake, open NAV epochs, watch the withdrawal queue                          |
-| `/verify`        | Check a leader's holdings disclosure against the chain, and rebuild any depositor's statement         |
+| `/leader`        | The vaults you lead: lock stake, watch the withdrawal queue                                           |
+| `/statements`    | Rebuild any depositor's statement from the proven record                                              |
 
-Trades are not made from the browser. Each trade spends pool notes through a fresh shadow account,
-needs the guardian's co-signature and a STARK proof, so it runs from the guardian service in
-`../server` and its command line.
+The app shows only what works end to end today. Trades, NAV proving, payouts, private deposits and
+holdings disclosures come into it once they work on Sepolia.
 
 ## Run it
 
@@ -49,14 +48,13 @@ src/
     vault.ts      Typed reads and call builders for PrivateVault
     factory.ts    Typed reads, create-vault checks and serialization for VaultFactory
     metrics.ts    Return, drawdown, explorer sorting and depositor statements from checkpoints
-    disclosure.ts Holdings-commitment check for viewing-key disclosures
-    strk20.ts     Private deposits from a STRK20-capable wallet through a shadow account
+    strk20.ts     Live STRK20 pool addresses
     create-form.ts, chart.ts, format.ts, errors.ts, config.ts
 ```
 
-`lib/factory.test.ts` and `lib/disclosure.test.ts` pin the same golden vectors as the Cairo tests
-(`tests/test_strk20_vectors.cairo`) and the guardian service, so the browser's key hash and
-holdings commitment are checked against the contracts.
+`lib/factory.test.ts` pins the same golden vectors as the Cairo tests
+(`tests/test_strk20_vectors.cairo`) and the guardian service, so the browser's key hash is checked
+against the contracts.
 
 ## Checks
 

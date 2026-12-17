@@ -40,7 +40,7 @@ export function NavHistory({ vault }: { vault: VaultSummary }) {
         <p className="text-ink-2 p-4 text-[13px]">
           {checkpoints.isPending
             ? "Reading proven NAVs…"
-            : "No NAV has been proven yet. The first point appears once the guardian submits a NAV with its STARK proof."}
+            : "No NAV has been proven yet. The first point appears once a NAV lands with its STARK proof."}
         </p>
       ) : (
         <>

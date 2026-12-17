@@ -32,7 +32,7 @@ export function VaultTerms({ vault }: { vault: VaultSummary }) {
     ["Management fee", `${formatBps(fees.managementFeeBps)} a year`],
     ["Fees go to", "the leader"],
     ["Leader", link(vault.leader)],
-    ["Guardian (co-signs, proves NAV, pays withdrawals)", link(vault.guardian)],
+    ["Guardian", link(vault.guardian)],
     ["Largest trade", `${formatBps(guards.maxTradeBps)} of NAV`],
     ["Worst trade price", `${formatBps(guards.maxSlippageBps)} under Pragma`],
     ["Loss stop", `trading stops for good ${formatBps(guards.lossStopBps)} below the peak`],
