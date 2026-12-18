@@ -2,7 +2,6 @@
   "network": "sepolia",
   "deployedAt": "2026-12-17",
   "bundle": "vault-deploy-v6",
-  "next": "vault-deploy-v7 (branch v7-demo): a factory-set guardian on the real STRK20 pool, plus a demo factory on a test pool with guardian-posted NAV. Its addresses go here once it is deployed.",
   "starkware": {
     "pool": "0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91",
     "anonymizer": "0x010a2285310c107c731d997afc147afb7495daff6397c2d242133d9fe8d9b147"
@@ -30,5 +29,16 @@
     "leaderStake": "0x627b833a9ce2dd07fb9429954919b05bb860ea914d3bc356177c8f62ba7e5e9",
     "deposit": "0x1b90a8149732fafce31a404d028725ef9d0983e719ba26bafc224bbd436d853",
     "snapshot": "0x7c4fe2fddf811b7b149363d1c053276accfbdb9b760a2085dfdc3da39db4e21"
+  },
+  "v7": {
+    "bundle": "vault-deploy-v7",
+    "branch": "v7-demo",
+    "deployedAt": "2026-12-18",
+    "demoFactory": "0x61188a269b105c9a7cf7483f806629f1cad476f41e519feab8313496df990a3",
+    "note": "Demo factory: test privacy pool and demo NAV verifier (labelled demo). The real-pool factory and the stand-ins are in deployments-v7.json from the deploy run.",
+    "guardian": "0x14ba7e2a24cf141d9d70bd376c2dda8f336b1c353dc03b474a2e60a3dfc450b",
+    "transactions": {
+      "deploy": "0x211a1e5fc4c169422d38c0a3789d5fb2fddcd6a21606f774b4fc90bcd0205ec"
+    }
   }
 }
