@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { useApp } from "@/components/providers";
-import { Amount, Notice } from "@/components/ui";
+import { Reveal } from "@/components/motion";
+import { PageTitle } from "@/components/page-title";
+import { Amount, buttonPrimary, buttonSecondary, Chip, fieldInput, Notice } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { useExplorer } from "@/hooks/use-explorer";
 import { describeError } from "@/lib/errors";
@@ -21,7 +23,7 @@ const SORTS: { key: SortKey; label: string }[] = [
   { key: "newest", label: "Newest" },
 ];
 
-const control = "border-line-strong bg-surface h-10 rounded-[3px] border px-3 text-sm sm:h-9";
+const control = `${fieldInput} rounded-full text-sm`;
 const signed = (bps: number) => `${bps > 0 ? "+" : ""}${formatBps(bps)}`;
 
 export default function ExplorePage() {
@@ -46,22 +48,18 @@ export default function ExplorePage() {
   );
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-ink text-lg font-semibold tracking-tight">Explore vaults</h1>
-          <p className="text-ink-2 mt-0.5 text-sm">
-            Every vault anyone has opened. Holdings stay private, so compare them by proven return, drawdown,
-            terms and the leader&apos;s own stake.
-          </p>
-        </div>
-        <Link
-          href="/create"
-          className="bg-accent hover:bg-accent-ink inline-flex h-10 items-center rounded-[3px] px-3.5 text-sm font-medium text-white sm:h-9"
-        >
-          Create a vault
-        </Link>
-      </div>
+    <div className="space-y-6">
+      <PageTitle
+        title="Explore vaults"
+        action={
+          <Link href="/create" className={buttonPrimary}>
+            Create a vault
+          </Link>
+        }
+      >
+        Every vault anyone has opened. Holdings stay private, so compare them by proven return, drawdown,
+        terms and the leader&apos;s own stake.
+      </PageTitle>
 
       {!factory ? (
         <Notice tone="warning">
@@ -77,13 +75,13 @@ export default function ExplorePage() {
               placeholder="Search name, symbol, token or address"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className={`${control} min-w-0 flex-1 basis-56`}
+              className={`${control} w-auto min-w-0 flex-1 basis-56`}
             />
             <select
               aria-label="Sort vaults"
               value={sort}
               onChange={(event) => setSort(event.target.value as SortKey)}
-              className={control}
+              className={`${control} w-auto cursor-pointer pr-8`}
             >
               {SORTS.map((item) => (
                 <option key={item.key} value={item.key}>
@@ -91,16 +89,16 @@ export default function ExplorePage() {
                 </option>
               ))}
             </select>
-            <Toggle checked={provenOnly} onChange={setProvenOnly}>
+            <Chip checked={provenOnly} onChange={setProvenOnly}>
               Proven NAV only
-            </Toggle>
-            <Toggle checked={hideHalted} onChange={setHideHalted}>
+            </Chip>
+            <Chip checked={hideHalted} onChange={setHideHalted}>
               Hide halted
-            </Toggle>
+            </Chip>
             {address && (
-              <Toggle checked={mine} onChange={setMine}>
+              <Chip checked={mine} onChange={setMine}>
                 Led by me
-              </Toggle>
+              </Chip>
             )}
           </div>
           <ExplorerBody
@@ -115,23 +113,6 @@ export default function ExplorePage() {
   );
 }
 
-function Toggle({
-  checked,
-  onChange,
-  children,
-}: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  children: ReactNode;
-}) {
-  return (
-    <label className="text-ink-2 flex h-10 items-center gap-2 text-sm sm:h-9">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      {children}
-    </label>
-  );
-}
-
 function ExplorerBody({
   state,
   shown,
@@ -143,7 +124,7 @@ function ExplorerBody({
   filtered: boolean;
   me: string | null | undefined;
 }) {
-  if (state.isPending) return <p className="text-muted font-mono text-xs">Reading vaults from Starknet…</p>;
+  if (state.isPending) return <Loading>Reading vaults from Starknet…</Loading>;
   if (state.isError)
     return <Notice tone="error">Could not list vaults: {describeError(state.error)}.</Notice>;
   const { unreadable } = state.data;
@@ -156,15 +137,17 @@ function ExplorerBody({
         </Notice>
       )}
       {shown.length === 0 ? (
-        <div className="border-line bg-surface rounded-[3px] border px-4 py-10 text-center">
-          <p className="text-ink font-medium">{filtered ? "No vaults match." : "No vaults yet."}</p>
+        <div className="bg-paper animate-pop-in rounded-[28px] px-6 py-14 text-center">
+          <p className="text-ink text-[15px] font-medium">
+            {filtered ? "No vaults match." : "No vaults yet."}
+          </p>
           <p className="text-ink-2 mt-1 text-sm">
             {filtered ? (
               "Try another search or clear the filters."
             ) : (
               <>
                 Be the first to lead one.{" "}
-                <Link href="/create" className="text-accent-ink underline">
+                <Link href="/create" className="text-ink underline underline-offset-4">
                   Create a vault
                 </Link>
               </>
@@ -172,11 +155,11 @@ function ExplorerBody({
           </p>
         </div>
       ) : (
-        <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {shown.map((row) => (
-            <li key={row.summary.address}>
+        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {shown.map((row, i) => (
+            <Reveal as="li" key={row.summary.address} delay={Math.min(i, 5) * 70}>
               <VaultCard row={row} me={me} />
-            </li>
+            </Reveal>
           ))}
         </ul>
       )}
@@ -194,62 +177,64 @@ function VaultCard({ row, me }: { row: ExplorerRow; me: string | null | undefine
       : m.checkpoints === 0
         ? { text: "no proof yet", tone: "text-ink-2" }
         : v.flags.navFresh
-          ? { text: "proven", tone: "text-accent-ink" }
+          ? { text: "proven", tone: "text-veil" }
           : { text: "proof overdue", tone: "text-amber-700" };
 
   return (
-    <article className="border-line bg-surface flex h-full flex-col rounded-[3px] border">
-      <header className="border-line border-b px-4 py-3">
-        <h2 className="text-ink min-w-0 font-semibold break-words">{v.name}</h2>
-        <p className="text-ink-2 mt-0.5 font-mono text-xs break-words">
-          {v.symbol} · {v.asset.symbol} · led by {shortAddress(v.leader)}
-          {mine && <span className="text-accent-ink"> (you)</span>} ·{" "}
-          <span className={state.tone}>{state.text}</span>
-        </p>
-      </header>
-      <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3 px-4 py-3 text-sm">
-        <Fact label="Proven NAV">
-          {m.checkpoints === 0 ? (
-            <span className="text-muted">Not proven yet</span>
-          ) : (
-            <Amount value={formatUnits(v.totalAssets, v.asset.decimals, 2)} unit={v.asset.symbol} />
-          )}
-        </Fact>
-        <Fact label="Return since first proof">
-          {m.returnBps === null ? (
-            <span className="text-muted">Needs 2 proofs</span>
-          ) : (
-            <span className="font-mono tabular-nums">{signed(m.returnBps)}</span>
-          )}
-        </Fact>
-        <Fact label="Worst drawdown">
-          {m.checkpoints === 0 ? (
-            <span className="text-muted">—</span>
-          ) : (
-            <span className="font-mono tabular-nums">{formatBps(m.maxDrawdownBps)}</span>
-          )}
-        </Fact>
-        <Fact label="Leader's locked stake">
-          <span className="font-mono tabular-nums">{formatBps(leaderStakeBps(v))}</span>
-        </Fact>
-        <Fact label="Fees (entry · exit · yearly)">
-          <span className="font-mono tabular-nums">
-            {formatBps(v.fees.entryFeeBps)} · {formatBps(v.fees.exitFeeBps)} ·{" "}
-            {formatBps(v.fees.managementFeeBps)}
-          </span>
-        </Fact>
-        <Fact label="Proofs">
-          <span className="font-mono tabular-nums">{m.checkpoints}</span>
-        </Fact>
-      </dl>
-      <footer className="border-line border-t p-3">
-        <Link
-          href={`/vaults/${v.address}`}
-          className="border-line-strong text-ink hover:bg-paper flex h-10 items-center justify-center rounded-[3px] border text-sm font-medium sm:h-9"
-        >
-          {mine ? "Manage your vault" : "View and join"}
-        </Link>
-      </footer>
+    <article className="group bg-paper flex h-full flex-col rounded-[28px] p-2.5">
+      <div className="bg-surface flex flex-1 flex-col rounded-[20px] shadow-[0_1px_2px_rgb(0_0_0/0.04),0_6px_16px_-10px_rgb(0_0_0/0.12)] transition-[transform,box-shadow] duration-500 ease-[var(--ease-out-soft)] group-hover:-translate-y-1 group-hover:shadow-[0_2px_4px_rgb(0_0_0/0.04),0_18px_36px_-14px_rgb(0_0_0/0.22)]">
+        <header className="px-5 pt-5 pb-3">
+          <h2 className="text-ink min-w-0 text-[17px] font-medium tracking-tight break-words">{v.name}</h2>
+          <p className="text-ink-2 mt-1 font-mono text-xs break-words">
+            {v.symbol} · {v.asset.symbol} · led by {shortAddress(v.leader)}
+            {mine && <span className="text-ink font-medium"> (you)</span>} ·{" "}
+            <span className={state.tone}>{state.text}</span>
+          </p>
+        </header>
+        <dl className="border-line mx-5 grid flex-1 grid-cols-2 gap-x-4 gap-y-3.5 border-t py-4 text-sm">
+          <Fact label="Proven NAV">
+            {m.checkpoints === 0 ? (
+              <span className="text-muted">Not proven yet</span>
+            ) : (
+              <Amount value={formatUnits(v.totalAssets, v.asset.decimals, 2)} unit={v.asset.symbol} />
+            )}
+          </Fact>
+          <Fact label="Return since first proof">
+            {m.returnBps === null ? (
+              <span className="text-muted">Needs 2 proofs</span>
+            ) : (
+              <span className="font-mono tabular-nums">{signed(m.returnBps)}</span>
+            )}
+          </Fact>
+          <Fact label="Worst drawdown">
+            {m.checkpoints === 0 ? (
+              <span className="text-muted">—</span>
+            ) : (
+              <span className="font-mono tabular-nums">{formatBps(m.maxDrawdownBps)}</span>
+            )}
+          </Fact>
+          <Fact label="Leader's locked stake">
+            <span className="font-mono tabular-nums">{formatBps(leaderStakeBps(v))}</span>
+          </Fact>
+          <Fact label="Fees (entry · exit · yearly)">
+            <span className="font-mono tabular-nums">
+              {formatBps(v.fees.entryFeeBps)} · {formatBps(v.fees.exitFeeBps)} ·{" "}
+              {formatBps(v.fees.managementFeeBps)}
+            </span>
+          </Fact>
+          <Fact label="Proofs">
+            <span className="font-mono tabular-nums">{m.checkpoints}</span>
+          </Fact>
+        </dl>
+        <footer className="px-5 pb-5">
+          <Link
+            href={`/vaults/${v.address}`}
+            className={`${buttonSecondary} group-hover:bg-ink w-full group-hover:text-white`}
+          >
+            {mine ? "Manage your vault" : "View and join"}
+          </Link>
+        </footer>
+      </div>
     </article>
   );
 }
@@ -257,8 +242,17 @@ function VaultCard({ row, me }: { row: ExplorerRow; me: string | null | undefine
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-ink-2 text-xs">{label}</dt>
-      <dd className="mt-0.5 break-words">{children}</dd>
+      <dt className="text-muted text-xs">{label}</dt>
+      <dd className="text-ink mt-0.5 break-words">{children}</dd>
     </div>
+  );
+}
+
+function Loading({ children }: { children: ReactNode }) {
+  return (
+    <p className="text-muted flex items-center gap-2.5 font-mono text-xs">
+      <span className="border-line-strong border-t-ink size-3.5 animate-spin rounded-full border-2" />
+      {children}
+    </p>
   );
 }

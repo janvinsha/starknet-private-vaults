@@ -3,6 +3,19 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 /** Shared style for form labels and legends. */
 export const fieldLabel = "mb-1.5 block text-xs font-medium text-ink-2";
 
+/** Text fields and selects: soft grey wells that turn white with a hairline ring on focus. */
+export const fieldInput =
+  "bg-paper text-ink placeholder:text-muted h-10 w-full rounded-xl border border-transparent px-3.5 outline-none transition-[background-color,border-color,box-shadow] duration-200 hover:bg-paper-2 focus:border-veil/45 focus:bg-surface focus:ring-4 focus:ring-veil/10 sm:h-9";
+
+const buttonBase =
+  "inline-flex h-10 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-[background-color,color,transform,box-shadow] duration-200 ease-out select-none active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:pointer-events-none disabled:opacity-40 sm:h-9";
+
+/** Classes for the dark pill used by the main action on a page, for buttons and links alike. */
+export const buttonPrimary = `${buttonBase} bg-ink text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(0_0_0/0.12)] hover:bg-black`;
+
+/** Classes for the soft grey pill used by everything else. */
+export const buttonSecondary = `${buttonBase} bg-paper text-ink hover:bg-paper-2`;
+
 /** A bordered panel. `flush` drops the body padding so tables can run edge to edge. */
 export function Card({
   title,
@@ -18,14 +31,16 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={`border-line bg-surface rounded-[3px] border ${className}`}>
+    <section
+      className={`border-line bg-surface rounded-[22px] border shadow-[0_1px_2px_rgb(0_0_0/0.03)] ${className}`}
+    >
       {(title || actions) && (
-        <header className="border-line flex h-10 items-center justify-between gap-4 border-b px-4">
-          {title && <h2 className="text-ink text-[13px] font-semibold">{title}</h2>}
+        <header className="border-line flex h-12 items-center justify-between gap-4 border-b px-5">
+          {title && <h2 className="text-ink text-[15px] font-medium tracking-tight">{title}</h2>}
           {actions}
         </header>
       )}
-      <div className={flush ? "" : "p-4"}>{children}</div>
+      <div className={flush ? "" : "p-5"}>{children}</div>
     </section>
   );
 }
@@ -43,14 +58,10 @@ export function Amount({ value, unit }: { value: ReactNode; unit?: string }) {
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" };
 
 export function Button({ variant = "primary", className = "", ...props }: ButtonProps) {
-  const styles =
-    variant === "primary"
-      ? "bg-accent text-white hover:bg-accent-ink disabled:bg-line disabled:text-muted"
-      : "border border-line-strong bg-surface text-ink hover:bg-paper disabled:text-muted";
   return (
     <button
       type="button"
-      className={`focus-visible:outline-accent inline-flex h-10 items-center justify-center rounded-[3px] px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed sm:h-9 ${styles} ${className}`}
+      className={`${variant === "primary" ? buttonPrimary : buttonSecondary} ${className}`}
       {...props}
     />
   );
@@ -78,7 +89,7 @@ export function AmountInput({
       <label htmlFor={id} className={fieldLabel}>
         {label}
       </label>
-      <div className="border-line-strong bg-surface focus-within:border-accent focus-within:ring-accent flex h-10 items-center rounded-[3px] border focus-within:ring-1">
+      <div className="bg-paper hover:bg-paper-2 focus-within:border-veil/45 focus-within:bg-surface focus-within:ring-veil/10 flex h-11 items-center rounded-xl border border-transparent transition-[background-color,border-color,box-shadow] duration-200 focus-within:ring-4">
         <input
           id={id}
           inputMode="decimal"
@@ -87,19 +98,19 @@ export function AmountInput({
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value.replace(",", "."))}
-          className="placeholder:text-muted/50 h-full w-full min-w-0 bg-transparent px-3 font-mono text-[15px] tabular-nums outline-none"
+          className="placeholder:text-muted/60 h-full w-full min-w-0 bg-transparent px-3.5 font-mono text-[15px] tabular-nums outline-none"
         />
         {onMax && (
           <button
             type="button"
             onClick={onMax}
             disabled={disabled}
-            className="text-accent hover:text-accent-ink h-full px-3 text-xs font-medium"
+            className="bg-surface text-ink hover:bg-paper-2 mr-1 h-7 rounded-full px-2.5 text-xs font-medium shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-[background-color,transform] active:scale-95"
           >
             Max
           </button>
         )}
-        <span className="border-line text-muted flex h-full items-center border-l px-3 font-mono text-xs whitespace-nowrap">
+        <span className="text-ink-2 flex h-full items-center pr-3.5 pl-1.5 font-mono text-xs whitespace-nowrap">
           {unit}
         </span>
       </div>
@@ -115,10 +126,64 @@ export function Notice({
   children: ReactNode;
 }) {
   const styles = {
-    info: "border-line-strong bg-paper text-ink-2",
-    warning: "border-amber-600 bg-amber-50 text-amber-900",
-    error: "border-red-600 bg-red-50 text-red-800",
-    success: "border-accent bg-accent-wash text-accent-ink",
+    info: { box: "bg-paper text-ink-2", dot: "bg-muted" },
+    warning: { box: "bg-amber-50 text-amber-900", dot: "bg-amber-500" },
+    error: { box: "bg-red-50 text-red-800", dot: "bg-red-500" },
+    success: { box: "bg-[#eef8f1] text-[#14532d]", dot: "bg-good-dot" },
   }[tone];
-  return <div className={`border-l-2 px-3 py-2 text-[13px] break-words ${styles}`}>{children}</div>;
+  return (
+    <div
+      className={`animate-pop-in flex gap-2.5 rounded-2xl px-4 py-3 text-[13px] leading-relaxed break-words ${styles.box}`}
+    >
+      <span className={`mt-[7px] size-1.5 shrink-0 rounded-full ${styles.dot}`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+/** A checkbox drawn as a pill: grey when off, ink when on, with a tick that pops in. */
+export function Chip({
+  checked,
+  onChange,
+  children,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label
+      className={`has-focus-visible:outline-ink flex h-10 cursor-pointer items-center gap-2 rounded-full px-3.5 text-sm transition-[background-color,color,transform] duration-200 select-none active:scale-[0.97] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 sm:h-9 ${
+        checked ? "bg-ink text-white" : "bg-paper text-ink-2 hover:bg-paper-2 hover:text-ink"
+      }`}
+    >
+      <input
+        type="checkbox"
+        className="sr-only"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span
+        aria-hidden="true"
+        className={`flex size-3.5 items-center justify-center rounded-full border transition-colors ${
+          checked ? "border-white bg-white" : "border-line-strong"
+        }`}
+      >
+        <svg
+          viewBox="0 0 12 12"
+          className={`text-ink size-2.5 transition-[opacity,scale] duration-200 ${checked ? "scale-100 opacity-100" : "scale-50 opacity-0"}`}
+        >
+          <path
+            d="M2.5 6.2 5 8.5l4.5-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      {children}
+    </label>
+  );
 }

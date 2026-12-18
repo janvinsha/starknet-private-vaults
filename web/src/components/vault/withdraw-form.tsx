@@ -107,7 +107,7 @@ function PendingWithdrawals({ vault, requests }: { vault: VaultSummary; requests
   const tx = useTransaction();
   return (
     <div className="border-line space-y-2 border-t pt-4">
-      <h3 className="text-ink text-[13px] font-semibold">Your waiting requests</h3>
+      <h3 className="text-ink text-[13px] font-medium">Your waiting requests</h3>
       <ul className="space-y-2">
         {requests.map((w) => {
           const waited = now() - w.requestedAt;
@@ -115,7 +115,7 @@ function PendingWithdrawals({ vault, requests }: { vault: VaultSummary; requests
           return (
             <li
               key={w.id.toString()}
-              className="border-line flex flex-wrap items-center justify-between gap-2 rounded-[3px] border px-3 py-2 text-[13px]"
+              className="bg-paper animate-pop-in flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-[13px]"
             >
               <span className="font-mono tabular-nums">
                 #{w.id.toString()} · {formatUnits(w.shares, vault.shareDecimals)} {vault.symbol} · waiting{" "}

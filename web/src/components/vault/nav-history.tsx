@@ -52,15 +52,42 @@ export function NavHistory({ vault }: { vault: VaultSummary }) {
               aria-label={`Share price over ${list.length} proven NAVs`}
             >
               <line x1={PAD} x2={W - PAD} y1={H - PAD} y2={H - PAD} className="stroke-line" strokeWidth="1" />
+              <defs>
+                <linearGradient id="nav-fill" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--color-veil)" stopOpacity="0.16" />
+                  <stop offset="100%" stopColor="var(--color-veil)" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {points.length > 1 && (
+                <path
+                  d={`${pathOf(points)} L ${points.at(-1)!.x} ${H - PAD} L ${points[0]!.x} ${H - PAD} Z`}
+                  fill="url(#nav-fill)"
+                  className="animate-word-in"
+                  style={{ animationDelay: "500ms" }}
+                />
+              )}
               <path
                 d={pathOf(points)}
                 fill="none"
-                className="stroke-accent"
+                className="stroke-veil animate-draw"
+                pathLength={1}
+                strokeDasharray="1"
                 strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
               />
               {points.map((p, i) => (
-                <circle key={i} cx={p.x} cy={p.y} r="3" className="fill-accent" />
+                <circle
+                  key={i}
+                  cx={p.x}
+                  cy={p.y}
+                  r="3.5"
+                  className="fill-surface stroke-veil animate-pop-in"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                  style={{ animationDelay: `${300 + i * 60}ms` }}
+                />
               ))}
             </svg>
             <p className="text-muted mt-1 text-xs">
@@ -82,7 +109,10 @@ export function NavHistory({ vault }: { vault: VaultSummary }) {
               </thead>
               <tbody className="font-mono tabular-nums">
                 {[...list].reverse().map((c) => (
-                  <tr key={c.epoch.toString()} className="border-line border-b last:border-0">
+                  <tr
+                    key={c.epoch.toString()}
+                    className="border-line hover:bg-paper border-b transition-colors last:border-0"
+                  >
                     <td className="px-4 py-2">{c.epoch.toString()}</td>
                     <td className="px-4 py-2 font-sans">{dateOf(c.timestamp)}</td>
                     <td className="px-4 py-2 text-right">{formatUnits(c.nav, asset.decimals, 2)}</td>

@@ -49,7 +49,7 @@ export function VaultTerms({ vault }: { vault: VaultSummary }) {
       <table className="w-full">
         <tbody className="divide-line divide-y">
           {rows.map(([label, value]) => (
-            <tr key={label}>
+            <tr key={label} className="hover:bg-paper transition-colors">
               <th scope="row" className="text-ink-2 px-4 py-2 text-left text-[13px] font-normal">
                 {label}
               </th>

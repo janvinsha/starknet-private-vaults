@@ -3,7 +3,8 @@
 import Link from "next/link";
 
 import { useApp, VaultScope } from "@/components/providers";
-import { Card, Notice } from "@/components/ui";
+import { PageTitle } from "@/components/page-title";
+import { buttonPrimary, Card, Notice } from "@/components/ui";
 import { LeaderPanel } from "@/components/vault/leader-panel";
 import { VaultGate } from "@/components/vault/vault-gate";
 import { VaultTitle } from "@/components/vault/vault-stats";
@@ -16,21 +17,17 @@ export default function LeadPage() {
   const led = useLedVaults(address ?? null);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-ink text-lg font-semibold tracking-tight">Lead a vault</h1>
-          <p className="text-ink-2 mt-0.5 text-sm">
-            Any wallet can open a vault and lead it. Lock your own stake and keep an eye on withdrawals.
-          </p>
-        </div>
-        <Link
-          href="/create"
-          className="bg-accent hover:bg-accent-ink inline-flex h-10 items-center rounded-[3px] px-3.5 text-sm font-medium text-white sm:h-9"
-        >
-          Create a vault
-        </Link>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageTitle
+        title="Lead a vault"
+        action={
+          <Link href="/create" className={buttonPrimary}>
+            Create a vault
+          </Link>
+        }
+      >
+        Any wallet can open a vault and lead it. Lock your own stake and keep an eye on withdrawals.
+      </PageTitle>
 
       {!address ? (
         <Notice>Connect your wallet to see the vaults you lead.</Notice>
@@ -46,7 +43,7 @@ export default function LeadPage() {
         <Card>
           <p className="text-ink-2 text-sm">
             You don&apos;t lead a vault yet.{" "}
-            <Link href="/create" className="text-accent-ink underline">
+            <Link href="/create" className="text-ink underline underline-offset-4">
               Create one
             </Link>{" "}
             and it shows up here.
@@ -60,8 +57,17 @@ export default function LeadPage() {
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <VaultTitle vault={summary} />
-                    <Link href={`/vaults/${summary.address}`} className="text-accent-ink text-sm underline">
+                    <Link
+                      href={`/vaults/${summary.address}`}
+                      className="group text-ink-2 hover:text-ink inline-flex items-center gap-1 text-sm transition-colors"
+                    >
                       Vault page
+                      <span
+                        aria-hidden="true"
+                        className="transition-transform duration-300 group-hover:translate-x-0.5"
+                      >
+                        →
+                      </span>
                     </Link>
                   </div>
                   <LeaderPanel vault={summary} />

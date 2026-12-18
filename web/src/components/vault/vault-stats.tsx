@@ -1,5 +1,6 @@
 "use client";
 
+import { WordsIn } from "@/components/motion";
 import { useApp } from "@/components/providers";
 import { Amount } from "@/components/ui";
 import { useCheckpoints } from "@/hooks/use-vault";
@@ -19,12 +20,17 @@ export function VaultTitle({ vault }: { vault: VaultSummary }) {
         ? { text: "waiting for its first proven NAV", tone: "text-ink-2" }
         : {
             text: vault.flags.navFresh ? "NAV proven and fresh" : "NAV overdue",
-            tone: vault.flags.navFresh ? "text-accent-ink" : "text-amber-700",
+            tone: vault.flags.navFresh ? "text-veil" : "text-amber-700",
           };
   return (
     <div>
-      <h1 className="text-ink text-lg font-semibold tracking-tight">{vault.name}</h1>
-      <p className="text-ink-2 mt-0.5 font-mono text-xs break-words">
+      <h1 className="text-ink text-[26px] leading-tight font-normal tracking-[-0.02em] sm:text-[30px]">
+        <WordsIn text={vault.name} />
+      </h1>
+      <p
+        className="text-ink-2 animate-word-in mt-1.5 font-mono text-xs break-words"
+        style={{ animationDelay: "120ms" }}
+      >
         {vault.symbol} ·{" "}
         <a
           href={contractUrl(config.network, vault.address)}
@@ -50,7 +56,7 @@ export function VaultStats({ vault }: { vault: VaultSummary }) {
   const signed = (bps: number) => `${bps > 0 ? "+" : ""}${formatBps(bps)}`;
 
   return (
-    <dl className="border-line bg-line grid grid-cols-2 gap-px overflow-hidden rounded-[3px] border sm:grid-cols-3 lg:grid-cols-6">
+    <dl className="bg-paper grid grid-cols-2 gap-2 rounded-[28px] p-2 sm:grid-cols-3 lg:grid-cols-6">
       <Figure
         label="Proven NAV"
         value={formatUnits(vault.totalAssets, asset.decimals, 2)}
@@ -93,13 +99,15 @@ function Figure({
   hint?: string;
 }) {
   return (
-    <div className="bg-surface min-w-0 px-4 py-3">
-      <dt className="text-ink-2 text-xs">{label}</dt>
-      <dd className="text-ink mt-1 text-base break-words sm:text-lg">
+    <div className="bg-surface min-w-0 rounded-[20px] px-4 py-3.5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-[transform,box-shadow] duration-500 ease-[var(--ease-out-soft)] hover:-translate-y-0.5 hover:shadow-[0_2px_4px_rgb(0_0_0/0.04),0_14px_28px_-14px_rgb(0_0_0/0.2)]">
+      <dt className="text-muted text-xs">{label}</dt>
+      <dd className="text-ink mt-1 text-base tracking-tight break-words sm:text-lg">
         {value === null ? (
           <span className="text-muted font-mono">—</span>
         ) : (
-          <Amount value={value} unit={unit} />
+          <span className="unveil">
+            <Amount value={value} unit={unit} />
+          </span>
         )}
       </dd>
       {hint && <dd className="text-muted text-xs">{hint}</dd>}

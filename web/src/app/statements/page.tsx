@@ -4,7 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { useApp } from "@/components/providers";
-import { Button, Card, Notice, fieldLabel } from "@/components/ui";
+import { PageTitle } from "@/components/page-title";
+import { Button, Card, Notice, fieldInput, fieldLabel } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { describeError } from "@/lib/errors";
 import { parseAddress } from "@/lib/felt";
@@ -12,22 +13,18 @@ import { formatBps, formatUnits, shortAddress } from "@/lib/format";
 import { depositorStatement } from "@/lib/metrics";
 import { VaultClient } from "@/lib/vault";
 
-const input =
-  "border-line-strong bg-surface text-ink focus:border-accent focus:ring-accent h-10 w-full rounded-[3px] border px-3 font-mono outline-none focus:ring-1 sm:h-9";
+const input = `${fieldInput} font-mono`;
 const dateOf = (seconds: bigint) =>
   new Date(Number(seconds) * 1000).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
 export default function StatementsPage() {
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div>
-        <h1 className="text-ink text-lg font-semibold tracking-tight">Depositor statements</h1>
-        <p className="text-ink-2 mt-0.5 text-sm">
-          Share balances and every proven NAV are public, so anyone can rebuild what a depositor&apos;s shares
-          were worth at each proof, with no key and without trusting the leader. It runs in your browser
-          against Starknet.
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageTitle title="Depositor statements">
+        Share balances and every proven NAV are public, so anyone can rebuild what a depositor&apos;s shares
+        were worth at each proof, with no key and without trusting the leader. It runs in your browser against
+        Starknet.
+      </PageTitle>
       <StatementCheck />
     </div>
   );

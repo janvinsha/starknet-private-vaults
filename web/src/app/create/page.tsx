@@ -6,7 +6,8 @@ import { useState, type ChangeEvent, type ReactNode } from "react";
 import { useReadyToTransact } from "@/components/network-guard";
 import { useApp } from "@/components/providers";
 import { TransactionStatus } from "@/components/transaction-status";
-import { Button, Card, Notice, fieldLabel } from "@/components/ui";
+import { PageTitle } from "@/components/page-title";
+import { Button, buttonPrimary, Card, Chip, Notice, fieldInput, fieldLabel } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { useAllowedTokens } from "@/hooks/use-explorer";
 import { useTransaction } from "@/hooks/use-transaction";
@@ -15,8 +16,7 @@ import { createProblems, newPoolKey, nullifierKeyHash, type CreateVaultParams } 
 import { parseAddress, sameAddress } from "@/lib/felt";
 import { shortAddress } from "@/lib/format";
 
-const input =
-  "border-line-strong bg-surface text-ink focus:border-accent focus:ring-accent h-10 w-full rounded-[3px] border px-3 outline-none focus:ring-1 sm:h-9";
+const input = fieldInput;
 
 type Key = { key: bigint; hash: bigint };
 
@@ -100,7 +100,7 @@ export default function CreateVaultPage() {
   if (!factory) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
-        <h1 className="text-ink text-lg font-semibold tracking-tight">Create a vault</h1>
+        <PageTitle title="Create a vault" />
         <Notice tone="warning">
           The vault factory isn&apos;t deployed on Starknet {config.network} yet, so new vaults can&apos;t be
           created here. Once it is, set NEXT_PUBLIC_VAULT_FACTORY_ADDRESS and this page opens.
@@ -118,10 +118,7 @@ export default function CreateVaultPage() {
               {name.trim()} is at <span className="text-ink font-mono">{shortAddress(created)}</span> and you
               lead it. Next, lock your own stake from the Lead page.
             </p>
-            <Link
-              href={`/vaults/${created}`}
-              className="bg-accent hover:bg-accent-ink inline-flex h-10 items-center rounded-[3px] px-3.5 font-medium text-white sm:h-9"
-            >
+            <Link href={`/vaults/${created}`} className={buttonPrimary}>
               Open your vault
             </Link>
           </div>
@@ -132,13 +129,10 @@ export default function CreateVaultPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <div>
-        <h1 className="text-ink text-lg font-semibold tracking-tight">Create a vault</h1>
-        <p className="text-ink-2 mt-0.5 text-sm">
-          Your wallet becomes the leader. You name a guardian account and make the vault&apos;s pool key here,
-          because the vault needs both from the start. These terms are fixed once the vault exists.
-        </p>
-      </div>
+      <PageTitle title="Create a vault">
+        Your wallet becomes the leader. You name a guardian account and make the vault&apos;s pool key here,
+        because the vault needs both from the start. These terms are fixed once the vault exists.
+      </PageTitle>
 
       <form
         className="space-y-5"
@@ -201,24 +195,23 @@ export default function CreateVaultPage() {
                   <legend className={fieldLabel}>
                     Other tokens the leader may trade into, up to 7. Each is priced by its oracle feed.
                   </legend>
-                  <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  <div className="flex flex-wrap gap-2">
                     {feeds
                       .filter((f) => !asset || !sameAddress(f.token, asset))
                       .map((f) => (
-                        <label key={f.token} className="text-ink flex items-center gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={extras.some((t) => sameAddress(t, f.token))}
-                            onChange={(e) =>
-                              setExtras((current) =>
-                                e.target.checked
-                                  ? [...current, f.token]
-                                  : current.filter((t) => !sameAddress(t, f.token)),
-                              )
-                            }
-                          />
+                        <Chip
+                          key={f.token}
+                          checked={extras.some((t) => sameAddress(t, f.token))}
+                          onChange={(checked) =>
+                            setExtras((current) =>
+                              checked
+                                ? [...current, f.token]
+                                : current.filter((t) => !sameAddress(t, f.token)),
+                            )
+                          }
+                        >
                           {f.symbol}
-                        </label>
+                        </Chip>
                       ))}
                   </div>
                 </fieldset>
@@ -428,7 +421,7 @@ function UnitField({
       <label htmlFor={id} className={fieldLabel}>
         {label}
       </label>
-      <div className="border-line-strong focus-within:border-accent flex h-10 rounded-[3px] border sm:h-9">
+      <div className="bg-paper hover:bg-paper-2 focus-within:border-veil/45 focus-within:ring-veil/10 flex h-10 rounded-xl border border-transparent transition-[background-color,border-color,box-shadow] duration-200 focus-within:bg-white focus-within:ring-4 sm:h-9">
         <input
           id={id}
           inputMode="decimal"
@@ -436,9 +429,7 @@ function UnitField({
           value={value}
           onChange={onChange}
         />
-        <span className="border-line text-muted flex items-center border-l px-2.5 font-mono text-xs">
-          {unit}
-        </span>
+        <span className="text-muted flex items-center px-3 font-mono text-xs">{unit}</span>
       </div>
     </div>
   );

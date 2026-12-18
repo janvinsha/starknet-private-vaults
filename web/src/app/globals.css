@@ -1,21 +1,76 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f6f6f3;
+  --color-paper: #f4f4f4;
+  --color-paper-2: #ebebeb;
   --color-surface: #ffffff;
-  --color-line: #e4e3de;
-  --color-line-strong: #cfcdc6;
-  --color-ink: #17181a;
-  --color-ink-2: #55575c;
-  --color-muted: #74767b;
-  --color-accent: #1d5c46;
-  --color-accent-ink: #14432f;
-  --color-accent-wash: #e8f0ec;
+  --color-line: #ececec;
+  --color-line-strong: #dddddd;
+  --color-ink: #161616;
+  --color-ink-2: #6f6f6f;
+  --color-muted: #a3a3a3;
+  --color-accent: #161616;
+  --color-accent-ink: #000000;
+  --color-accent-wash: #f1f1f1;
+  --color-veil: #5b4cf5;
+  --color-veil-wash: #efedfe;
+  --color-good: #1a9e55;
+  --color-good-dot: #34c759;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --animate-word-in: word-in 0.7s var(--ease-out-soft) both;
+  --animate-pop-in: pop-in 0.22s var(--ease-out-soft) both;
+  --animate-draw: draw 1.2s var(--ease-out-soft) both;
+  --animate-shimmer: shimmer 2.8s ease-in-out infinite;
+
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+
+  @keyframes word-in {
+    from {
+      opacity: 0;
+      filter: blur(6px);
+      transform: translateY(0.35em);
+    }
+    to {
+      opacity: 1;
+      filter: blur(0);
+      transform: none;
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
 }
 
 @theme inline {
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
 }
 
 :root {
@@ -28,7 +83,9 @@ body {
 }
 
 body {
-  @apply bg-paper text-ink font-sans text-sm antialiased;
+  @apply bg-surface text-ink font-sans text-sm antialiased;
+  font-feature-settings: "cv11", "ss01";
+  letter-spacing: -0.005em;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -42,5 +99,116 @@ body {
 }
 
 ::selection {
-  @apply bg-accent-wash text-ink;
+  @apply bg-ink text-white;
+}
+
+/* The status dot: a soft halo that breathes out from the dot. */
+.pulse-dot {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--color-good-dot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-good-dot) 18%, transparent);
+}
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-good-dot);
+  animation: pulse-ring 2.4s var(--ease-out-soft) infinite;
+}
+@keyframes pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  80%,
+  100% {
+    transform: scale(3);
+    opacity: 0;
+  }
+}
+
+/* Sections and cards ease in, blurred and slightly low, as they scroll into view. */
+[data-reveal] {
+  transition:
+    opacity 0.8s var(--ease-out-soft),
+    filter 0.8s var(--ease-out-soft),
+    transform 0.8s var(--ease-out-soft);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+[data-reveal="hidden"] {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(14px);
+}
+
+/* Veilfund's own touch: a value sits behind a frosted veil and clears, the way a proof
+   turns a hidden figure into a public one. A violet sheen passes over it as it clears. */
+.unveil {
+  position: relative;
+  display: inline-block;
+  animation: unveil 0.9s var(--ease-out-soft) both;
+  animation-delay: var(--unveil-delay, 0ms);
+}
+.unveil::after {
+  content: "";
+  position: absolute;
+  inset: -2px -4px;
+  border-radius: 6px;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--color-veil) 22%, transparent) 50%,
+    transparent 80%
+  );
+  background-size: 250% 100%;
+  animation: veil-sweep 0.9s var(--ease-out-soft) both;
+  animation-delay: var(--unveil-delay, 0ms);
+}
+@keyframes unveil {
+  from {
+    filter: blur(7px);
+    opacity: 0.25;
+  }
+  to {
+    filter: blur(0);
+    opacity: 1;
+  }
+}
+@keyframes veil-sweep {
+  from {
+    background-position: 100% 0;
+    opacity: 1;
+  }
+  to {
+    background-position: -50% 0;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  [data-reveal="hidden"] {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+/* Native checkboxes and radios that stay native pick up the ink colour. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--color-ink);
 }

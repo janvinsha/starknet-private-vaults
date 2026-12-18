@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { useApp, VaultScope } from "@/components/providers";
+import { Reveal } from "@/components/motion";
 import { Notice } from "@/components/ui";
 import { InvestPanel } from "@/components/vault/invest-panel";
 import { LeaderPanel } from "@/components/vault/leader-panel";
@@ -28,9 +29,15 @@ export default function VaultPage() {
   });
 
   return (
-    <div className="space-y-4">
-      <Link href="/vaults" className="text-ink-2 hover:text-ink text-sm">
-        ← All vaults
+    <div className="space-y-6">
+      <Link
+        href="/vaults"
+        className="group text-ink-2 hover:text-ink inline-flex items-center gap-1.5 text-sm transition-colors"
+      >
+        <span aria-hidden="true" className="transition-transform duration-300 group-hover:-translate-x-0.5">
+          ←
+        </span>
+        All vaults
       </Link>
       {!address ? (
         <Notice tone="error">That isn&apos;t a Starknet address.</Notice>
@@ -60,10 +67,10 @@ function VaultDetail({ vault }: { vault: VaultSummary }) {
       <VaultTitle vault={vault} />
       <VaultStats vault={vault} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 space-y-5">
+        <Reveal className="min-w-0 space-y-5">
           <NavHistory vault={vault} />
           <VaultTerms vault={vault} />
-        </div>
+        </Reveal>
         <div className="min-w-0 space-y-5">
           <InvestPanel vault={vault} />
           <StatementCard vault={vault} />

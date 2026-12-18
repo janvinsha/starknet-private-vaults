@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Geist_Mono, Inter } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { Header } from "@/components/header";
@@ -9,12 +9,8 @@ import { readConfig } from "@/lib/config";
 
 import "./globals.css";
 
-const sans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex-sans",
-});
-const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono" });
+const sans = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
   title: "Veilfund",
@@ -23,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6f6f3",
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -35,18 +31,22 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {result.ok ? (
           <Providers config={result.config}>
             <Header />
-            <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">{children}</main>
+            <main id="main" className="lg:pl-[248px]">
+              <div className="mx-auto max-w-[1080px] px-5 pt-6 pb-24 sm:px-8 lg:pt-32 lg:pr-12">
+                {children}
+              </div>
+            </main>
           </Providers>
         ) : (
           <main className="mx-auto max-w-xl px-4 py-12 sm:px-6">
             <LogoMark className="size-6" />
-            <h1 className="mt-4 text-base font-semibold">The app is not configured</h1>
+            <h1 className="mt-4 text-base font-medium tracking-tight">The app is not configured</h1>
             <p className="text-ink-2 mt-1">
               Copy <code className="font-mono text-[13px]">.env.example</code> to{" "}
               <code className="font-mono text-[13px]">.env.local</code>, fill it in, and restart the dev
               server.
             </p>
-            <ul className="mt-4 space-y-1 border-l-2 border-red-600 pl-3 font-mono text-xs text-red-800">
+            <ul className="mt-4 space-y-1 rounded-2xl bg-red-50 px-4 py-3 font-mono text-xs text-red-800">
               {result.problems.map((problem) => (
                 <li key={problem}>{problem}</li>
               ))}

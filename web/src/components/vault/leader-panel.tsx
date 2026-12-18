@@ -79,7 +79,7 @@ function StakeForm({ vault }: { vault: VaultSummary }) {
 
   return (
     <section className="space-y-3">
-      <h3 className="text-ink text-[13px] font-semibold">Your locked stake</h3>
+      <h3 className="text-ink text-[13px] font-medium">Your locked stake</h3>
       <p className="text-ink-2 text-[13px]">
         {formatUnits(vault.leaderLockedShares, vault.shareDecimals)} {vault.symbol} locked, {formatBps(stake)}{" "}
         of all shares. The vault&apos;s terms ask for {formatBps(vault.guards.minLeaderStakeBps)}
@@ -108,7 +108,7 @@ function Queue({ vault }: { vault: VaultSummary }) {
   const requests = queue.data ?? [];
   return (
     <section className="space-y-2">
-      <h3 className="text-ink text-[13px] font-semibold">Withdrawals waiting</h3>
+      <h3 className="text-ink text-[13px] font-medium">Withdrawals waiting</h3>
       {queue.isPending ? (
         <p className="text-muted font-mono text-xs">Reading the queue…</p>
       ) : requests.length === 0 ? (
