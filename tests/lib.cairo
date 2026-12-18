@@ -1,4 +1,5 @@
 mod test_approval;
+mod test_demo_nav;
 mod test_factory;
 mod test_math;
 mod test_nav_reporter;

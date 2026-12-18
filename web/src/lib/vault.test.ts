@@ -94,4 +94,28 @@ describe("VaultClient", () => {
     expect(deposit!.calldata).toEqual(["0x12c", "0x0", "0xbeef", "0x122", "0x0"]);
     expect(client.leaderStakeCalls("0x1", 300n, 1n)[1]!.entrypoint).toBe("deposit_leader_stake");
   });
+
+  it("checks a payout the way fulfill_withdrawal does", async () => {
+    const answers = (cpTime: number, balance: number) =>
+      fakeProvider({
+        preview_withdrawal: () => [1000, 0],
+        checkpoint_count: () => [2],
+        is_nav_fresh: () => [1],
+        latest_checkpoint: () => [2, cpTime, 5000, 0, 5000, 0, 1, 0, 0xc, 9],
+        balance_of: () => [balance, 0],
+      });
+    const w = readWithdrawal(0n, new FeltReader([1, 1, 900, 0, 100, 1].map(hex)));
+    const ok = await new VaultClient(VAULT, answers(150, 2000)).payoutCheck(w, "0xa55e7", 50);
+    expect(ok).toEqual({ owed: 1000n, pay: 1002n, blocker: null });
+    const early = await new VaultClient(VAULT, answers(50, 2000)).payoutCheck(w, "0xa55e7", 50);
+    expect(early.blocker).toBe("Waiting for a NAV posted after your request.");
+    const shielded = await new VaultClient(VAULT, answers(150, 10)).payoutCheck(w, "0xa55e7", 50);
+    expect(shielded.blocker).toMatch(/still in the pool/);
+  });
+
+  it("builds the self-serve payout call", () => {
+    const call = new VaultClient(VAULT, fakeProvider({})).fulfillCall(3n, "0xa55e7", 1002n);
+    expect(call.entrypoint).toBe("fulfill_withdrawal");
+    expect(call.calldata).toEqual(["0x3", "0x1", "0xa55e7", "0x3ea", "0x0"]);
+  });
 });

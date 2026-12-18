@@ -17,8 +17,9 @@ pub struct VaultConfig {
     pub tokens: Span<TokenFeed>,
     /// Trades the vault's money and earns its fees.
     pub leader: ContractAddress,
-    /// Co-signs every pool action with the leader, serves withdrawals and proves NAV.
-    pub guardian: ContractAddress,
+    /// The factory that created the vault. It names the guardian, who co-signs every pool
+    /// action with the leader; the vault asks it each time.
+    pub factory: ContractAddress,
     /// Hash of the vault's pool private key: `nav_hash::nullifier_key_hash(key)`.
     pub nullifier_key_hash: felt252,
     pub fee_config: FeeConfig,
@@ -55,7 +56,9 @@ pub trait IPrivateVault<TState> {
 
     fn asset(self: @TState) -> ContractAddress;
     fn leader(self: @TState) -> ContractAddress;
+    /// The factory's guardian, which co-signs pool actions with the leader.
     fn guardian(self: @TState) -> ContractAddress;
+    fn factory(self: @TState) -> ContractAddress;
     fn fee_config(self: @TState) -> FeeConfig;
     fn guards(self: @TState) -> Guards;
     fn tracked_tokens(self: @TState) -> Array<ContractAddress>;
@@ -98,11 +101,13 @@ pub trait IPrivateVaultNav<TState> {
     fn nullifier_key_hash(self: @TState) -> felt252;
 }
 
-/// The guardian's duties.
+/// Paying withdrawals and the escape hatch.
 #[starknet::interface]
 pub trait IPrivateVaultOperations<TState> {
-    /// Pays a withdrawal from the vault's public balances, at the latest NAV. The payout's value
-    /// at Pragma's prices must cover what is owed, and exceed it by at most the payout tolerance.
+    /// Pays a withdrawal from the vault's public balances, at the latest NAV, or at the opening
+    /// price before the first proven NAV. The payout's value at Pragma's prices must cover what is
+    /// owed, and exceed it by at most the payout tolerance. The request's owner or receiver, the
+    /// leader or the guardian may call it, so nobody has to wait for a service to pay out.
     fn fulfill_withdrawal(ref self: TState, request_id: u64, payouts: Span<TokenAmount>);
     /// In escape mode, opens in-kind redemption once every note is back in public balances.
     fn confirm_unshield_complete(ref self: TState);

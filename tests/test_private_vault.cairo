@@ -278,19 +278,90 @@ fn test_withdrawal_overpaid() {
 }
 
 #[test]
-#[should_panic(expected: 'Vault: caller is not guardian')]
-fn test_only_guardian_pays() {
+#[should_panic(expected: 'Vault: caller cannot pay')]
+fn test_stranger_cannot_pay() {
     let env = setup();
     let shares = env.deposit_as(alice(), 1_000 * ONE_USDC);
     env.register();
     let id = env.request_as(alice(), shares);
     env.checkpoint_with(array![].span());
-    start_cheat_caller_address(env.vault, env.leader);
+    start_cheat_caller_address(env.vault, stranger());
     env
         .ops()
         .fulfill_withdrawal(
             id, array![TokenAmount { token: env.usdc, amount: 1_000 * ONE_USDC }].span(),
         );
+}
+
+fn pay_as(
+    env: @crate::utils::Env,
+    who: ContractAddress,
+    request_id: u64,
+    token: ContractAddress,
+    amount: u256,
+) {
+    start_cheat_caller_address(*env.vault, who);
+    env.ops().fulfill_withdrawal(request_id, array![TokenAmount { token, amount }].span());
+    stop_cheat_caller_address(*env.vault);
+}
+
+/// Nobody has to wait for a service: Alice pays out her own request once a NAV is proven.
+#[test]
+fn test_depositor_pays_own_withdrawal() {
+    let env = setup();
+    let shares = env.deposit_as(alice(), 1_000 * ONE_USDC);
+    env.register();
+    let id = env.request_as(alice(), shares);
+    env.checkpoint_with(array![].span());
+    let owed = env.vault().preview_withdrawal(shares);
+    pay_as(@env, alice(), id, env.usdc, owed);
+    assert_eq!(env.balance_of(env.usdc, alice()), owed);
+    assert_eq!(env.vault().withdrawal(id).status, WithdrawalStatus::Fulfilled);
+}
+
+#[test]
+fn test_leader_can_pay_a_withdrawal() {
+    let env = setup();
+    let shares = env.deposit_as(alice(), 1_000 * ONE_USDC);
+    env.register();
+    let id = env.request_as(alice(), shares);
+    env.checkpoint_with(array![].span());
+    let owed = env.vault().preview_withdrawal(shares);
+    pay_as(@env, env.leader, id, env.usdc, owed);
+    assert_eq!(env.balance_of(env.usdc, alice()), owed);
+}
+
+/// Before the first proven NAV nothing can have been traded, so a depositor can leave at the
+/// opening price, and later deposits and withdrawals stay fairly priced.
+#[test]
+fn test_withdrawal_before_first_proof_at_opening_price() {
+    let env = setup_with(
+        FeeConfig { entry_fee_bps: 0, exit_fee_bps: 100, management_fee_bps: 0 }, default_guards(),
+    );
+    let bob_shares = env.deposit_as(bob(), 1_000 * ONE_USDC);
+    let shares = env.deposit_as(alice(), 1_000 * ONE_USDC);
+    let id = env.request_as(alice(), shares);
+    let owed = env.vault().preview_withdrawal(shares);
+    // 1% exit fee in shares, so she gets 990 USDC, give or take rounding down.
+    assert!(owed <= 990 * ONE_USDC && owed > 989 * ONE_USDC);
+    pay_as(@env, alice(), id, env.usdc, owed);
+    assert_eq!(env.balance_of(env.usdc, alice()), owed);
+
+    // Bob's shares are still worth his 1,000, and a new depositor pays the same opening price.
+    assert!(env.vault().preview_withdrawal(bob_shares) >= 989 * ONE_USDC);
+    let stranger_shares = env.deposit_as(stranger(), 1_000 * ONE_USDC);
+    assert!(stranger_shares <= bob_shares + bob_shares / 1_000);
+    assert!(stranger_shares >= bob_shares - bob_shares / 1_000);
+}
+
+#[test]
+#[should_panic(expected: 'Vault: payout above owed')]
+fn test_opening_price_withdrawal_cannot_take_more() {
+    let env = setup();
+    env.deposit_as(bob(), 1_000 * ONE_USDC);
+    let shares = env.deposit_as(alice(), 1_000 * ONE_USDC);
+    let id = env.request_as(alice(), shares);
+    pay_as(@env, alice(), id, env.usdc, 1_100 * ONE_USDC);
 }
 
 #[test]

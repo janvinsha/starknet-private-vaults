@@ -1,45 +1,33 @@
-import { join } from "node:path";
-import { readGuards } from "./chain.js";
+import { Account, RpcProvider } from "starknet";
 import { loadConfig, redact } from "./config.js";
-import { GuardEngine } from "./guards.js";
 import { createApi } from "./http.js";
-import { StrategyService, type ServiceState } from "./service.js";
+import { GuardianHub } from "./hub.js";
 import { GuardianSigner } from "./signer.js";
-import { JsonStore } from "./store.js";
-import type { VaultState } from "./types.js";
+import { ChainReader } from "./vaults.js";
 
-/**
- * Entry point for the guardian service. Reading the vault's live holdings needs STRK20 note
- * discovery (the indexer), which is not open to us yet, so `readState` refuses until it is wired
- * and the service signs nothing; everything else runs.
- */
+/** The hosted guardian: one service for every vault the configured factory creates. */
 async function main() {
   const config = loadConfig();
   console.log("starting guardian service", redact(config));
+  const provider = new RpcProvider({ nodeUrl: config.rpcUrl });
+  const chain = new ChainReader(provider, config.factory);
+  const [guardian] = await chain.call(config.factory, "guardian").catch(() => [undefined]);
+  if (guardian !== config.guardianAddress)
+    console.warn("warning: the factory does not name this guardian; its vaults will refuse its signatures");
   const signer = new GuardianSigner(config.guardianPrivateKey, config.guardianAddress, config.chainId);
-  const store = new JsonStore<ServiceState>(join(config.dataDir, "state.json"), { trades: [] });
-  // The vault's own limits, read from chain; the guardian's can only be tighter.
-  const guards = new GuardEngine(await readGuards(config.rpcUrl, config.vault), config.guards);
-  const readState = async (): Promise<VaultState> => {
-    throw new Error("live vault state reader not wired: needs STRK20 note discovery");
-  };
-  const service = new StrategyService(
-    {
-      vault: config.vault,
-      anonymizer: config.anonymizer,
-      tradeGuard: config.tradeGuard,
-      routers: new Set(config.routers),
-      maxApprovalLife: config.maxApprovalLife,
-    },
-    guards,
-    signer,
-    store,
-    readState,
-  );
-  createApi(service, { guardian: signer.toJSON(), vault: "0x" + config.vault.toString(16) }, config.apiToken).listen(
-    config.port,
-    () => console.log(`listening on ${config.port}`),
-  );
+  const account = new Account({
+    provider,
+    address: "0x" + config.guardianAddress.toString(16),
+    signer: "0x" + config.guardianPrivateKey.toString(16),
+  });
+  const hub = new GuardianHub(chain, signer, account, {
+    chainId: config.chainId,
+    dataDir: config.dataDir,
+    maxApprovalLife: config.maxApprovalLife,
+    guards: config.guards,
+  });
+  const info = { guardian: signer.toJSON(), factory: "0x" + config.factory.toString(16), chainId: config.chainId };
+  createApi(hub, info).listen(config.port, () => console.log(`listening on ${config.port}`));
 }
 
 main().catch((error) => {

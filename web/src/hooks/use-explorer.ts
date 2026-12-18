@@ -64,3 +64,17 @@ export function useAllowedTokens() {
     },
   });
 }
+
+/** The factory's guardian and whether NAVs need a STARK proof or go through the demo verifier. */
+export function useFactoryTerms() {
+  const { factory } = useApp();
+  return useQuery({
+    queryKey: ["factory", factory?.address ?? "", "terms"],
+    enabled: Boolean(factory),
+    staleTime: 60_000,
+    queryFn: async () => {
+      const [guardian, verifier] = await Promise.all([factory!.guardian(), factory!.navVerifier()]);
+      return { guardian, demoNav: BigInt(verifier) !== 0n };
+    },
+  });
+}

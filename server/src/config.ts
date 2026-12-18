@@ -1,44 +1,38 @@
 import type { ServerGuards } from "./types.js";
 
+/**
+ * The hosted guardian's settings, all from the environment. One service serves every vault the
+ * factory creates, so no vault address is configured. On Railway these are service variables.
+ */
 export interface Config {
   rpcUrl: string;
   chainId: string;
-  vault: bigint;
-  anonymizer: bigint;
-  tradeGuard: bigint;
-  routers: bigint[];
+  /** The factory whose vaults this guardian serves. */
+  factory: bigint;
   port: number;
   dataDir: string;
   guardianAddress: bigint;
   guardianPrivateKey: bigint;
-  /** Bearer token the leader's app sends; the API refuses requests without it. */
-  apiToken: string;
   maxApprovalLife: bigint;
   guards: ServerGuards;
 }
 
-const SECRET_KEYS = new Set(["guardianPrivateKey", "apiToken"]);
+const SECRET_KEYS = new Set(["guardianPrivateKey"]);
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const need = (name: string) => {
-    const value = env[name];
+    const value = env[name]?.trim();
     if (!value) throw new Error(`missing ${name}`);
     return value;
   };
-  const apiToken = need("API_TOKEN");
-  if (apiToken.length < 32) throw new Error("API_TOKEN must be at least 32 characters");
   return {
     rpcUrl: need("STARKNET_RPC_URL"),
     chainId: env.CHAIN_ID ?? "SN_SEPOLIA",
-    vault: BigInt(need("VAULT_ADDRESS")),
-    anonymizer: BigInt(need("ANONYMIZER_ADDRESS")),
-    tradeGuard: BigInt(need("TRADE_GUARD_ADDRESS")),
-    routers: need("ROUTER_ADDRESSES").split(",").map((r) => BigInt(r.trim())),
+    factory: BigInt(need("FACTORY_ADDRESS")),
     port: Number(env.PORT ?? 8787),
     dataDir: env.DATA_DIR ?? "data",
     guardianAddress: BigInt(need("GUARDIAN_ADDRESS")),
     guardianPrivateKey: BigInt(need("GUARDIAN_PRIVATE_KEY")),
-    apiToken,
     maxApprovalLife: BigInt(env.MAX_APPROVAL_LIFE_SECONDS ?? 600),
     guards: {
       maxTradeNavBps: Number(env.MAX_TRADE_NAV_BPS ?? 1_000),

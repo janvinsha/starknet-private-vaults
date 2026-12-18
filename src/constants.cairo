@@ -56,3 +56,6 @@ pub const SRC5_ID: felt252 = 0x3f918d17e5ee77373b56385708f855659a07f75997f365cf8
 /// `selector!("is_custom_signature_valid")`.
 pub const ICUSTOM_SIGNATURE_VALIDATION_ID: felt252 =
     0x2eb9faa4ce06e09879e93803798b87d22877b73964334356bf9e0d8cc22ded;
+
+/// A new guardian takes over this long after the factory owner schedules it: two days.
+pub const GUARDIAN_CHANGE_DELAY: u64 = 172_800;

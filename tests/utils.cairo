@@ -2,6 +2,7 @@
 //! anonymizer, the real trade guard, NAV reporter and factory, a DEX, and a vault created through
 //! the factory by a leader whose account signs like a wallet.
 
+use core::num::traits::Zero;
 use core::dict::{Felt252Dict, Felt252DictTrait};
 use openzeppelin_interfaces::erc20::{
     IERC20Dispatcher, IERC20DispatcherTrait, IERC20MetadataDispatcher,
@@ -71,6 +72,10 @@ pub fn alice() -> ContractAddress {
 
 pub fn bob() -> ContractAddress {
     'BOB'.try_into().unwrap()
+}
+
+pub fn factory_owner() -> ContractAddress {
+    'FACTORY_OWNER'.try_into().unwrap()
 }
 
 pub fn stranger() -> ContractAddress {
@@ -175,7 +180,7 @@ pub fn deploy_infrastructure() -> Env {
     ]
         .span();
 
-    let pool = deploy("MockPrivacyPool", array![]);
+    let pool = deploy("MockPrivacyPool", array![1]);
     let shadow_class = *declare("MockShadowAccount").unwrap_syscall().contract_class();
     let anonymizer = deploy(
         "MockShadowAnonymizer", array![pool.into(), shadow_class.class_hash.into()],
@@ -209,6 +214,9 @@ pub fn deploy_infrastructure() -> Env {
         oracle,
         routers: array![dex].span(),
         tokens: feeds,
+        owner: factory_owner(),
+        guardian,
+        nav_verifier: Zero::zero(),
     };
     let mut calldata = array![];
     config.serialize(ref calldata);
@@ -275,7 +283,6 @@ pub impl EnvImpl of EnvTrait {
             symbol: "vfETH",
             asset: *self.usdc,
             tokens: array![*self.weth, *self.strk].span(),
-            guardian: *self.guardian,
             nullifier_key_hash: nullifier_key_hash(POOL_KEY),
             fee_config,
             guards,

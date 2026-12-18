@@ -68,6 +68,9 @@ export type VaultFlags = {
   escapeMode: boolean;
 };
 
+/** Whether a waiting request can be paid out now, as `fulfill_withdrawal` checks it. */
+export type PayoutCheck = { owed: bigint; pay: bigint; blocker: string | null };
+
 export type TokenInfo = { address: string; symbol: string; decimals: number };
 
 export type VaultSummary = {
@@ -318,6 +321,43 @@ export class VaultClient {
 
   async previewWithdrawal(shares: bigint): Promise<bigint> {
     return (await this.call("preview_withdrawal", u256(shares))).u256();
+  }
+
+  /**
+   * What a waiting request is owed in the base asset and what to pay it, or why it can't be paid
+   * yet. Mirrors `fulfill_withdrawal`: after the first NAV the request is priced at a NAV posted
+   * after it, that NAV must be fresh, and the vault pays from its unshielded balance.
+   */
+  async payoutCheck(w: WithdrawalRequest, asset: string, toleranceBps: number): Promise<PayoutCheck> {
+    const [owed, count, fresh, balance] = await Promise.all([
+      this.previewWithdrawal(w.shares),
+      this.call("checkpoint_count").then((r) => r.felt()),
+      this.call("is_nav_fresh").then((r) => r.bool()),
+      this.provider
+        .callContract({ contractAddress: asset, entrypoint: "balance_of", calldata: [this.address] })
+        .then((r) => new FeltReader(r).u256()),
+    ]);
+    // Half the payout tolerance on top, so a small NAV move between this read and the
+    // transaction doesn't make it fail.
+    const pay = owed + (owed * BigInt(toleranceBps)) / 20_000n;
+    let blocker: string | null = null;
+    if (count > 0n) {
+      const latest = readCheckpoint(await this.call("latest_checkpoint"));
+      if (latest.timestamp < w.requestedAt) blocker = "Waiting for a NAV posted after your request.";
+      else if (!fresh) blocker = "Waiting for a fresh NAV.";
+    }
+    if (!blocker && balance < pay)
+      blocker = "The vault's money is still in the pool. The leader unshields enough to pay it.";
+    return { owed, pay, blocker };
+  }
+
+  /** Pays a request in the base asset. The owner, receiver, leader or guardian may call it. */
+  fulfillCall(id: bigint, asset: string, amount: bigint): Call {
+    return {
+      contractAddress: this.address,
+      entrypoint: "fulfill_withdrawal",
+      calldata: [num.toHex(id), "0x1", asset, ...u256(amount)],
+    };
   }
 
   /** Approve, then deposit: shares go to `receiver`. */

@@ -9,11 +9,11 @@ import { TransactionStatus } from "@/components/transaction-status";
 import { PageTitle } from "@/components/page-title";
 import { Button, buttonPrimary, Card, Chip, Notice, Select, fieldInput, fieldLabel } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
-import { useAllowedTokens } from "@/hooks/use-explorer";
+import { useAllowedTokens, useFactoryTerms } from "@/hooks/use-explorer";
 import { useTransaction } from "@/hooks/use-transaction";
 import { DEFAULT_FORM, poolKeyFile, randomSalt, readCreateForm, type CreateForm } from "@/lib/create-form";
 import { createProblems, newPoolKey, nullifierKeyHash, type CreateVaultParams } from "@/lib/factory";
-import { parseAddress, sameAddress } from "@/lib/felt";
+import { sameAddress } from "@/lib/felt";
 import { shortAddress } from "@/lib/format";
 
 const input = fieldInput;
@@ -26,11 +26,11 @@ export default function CreateVaultPage() {
   const ready = useReadyToTransact();
   const tx = useTransaction();
   const allowed = useAllowedTokens();
+  const terms = useFactoryTerms();
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
   const [asset, setAsset] = useState("");
   const [extras, setExtras] = useState<string[]>([]);
-  const [guardian, setGuardian] = useState("");
   const [poolKey, setPoolKey] = useState<Key | null>(null);
   const [keySaved, setKeySaved] = useState(false);
   const [form, setForm] = useState<CreateForm>(DEFAULT_FORM);
@@ -41,7 +41,6 @@ export default function CreateVaultPage() {
   const feeds = allowed.data ?? [];
   const chosenAsset = feeds.find((f) => sameAddress(f.token, asset || "0x0"));
   const read = readCreateForm(form, chosenAsset?.decimals ?? 18);
-  const guardianAddress = parseAddress(guardian);
 
   const params: CreateVaultParams | null =
     "guards" in read
@@ -50,7 +49,6 @@ export default function CreateVaultPage() {
           symbol,
           asset,
           tokens: extras,
-          guardian: guardianAddress ?? "",
           nullifierKeyHash: poolKey?.hash ?? 0n,
           fees: read.fees,
           guards: read.guards,
@@ -60,7 +58,6 @@ export default function CreateVaultPage() {
   const problems = params
     ? createProblems(params, address ?? null, feeds)
     : [`Check these fields: ${read.unreadable.join(", ")}.`];
-  if (guardian.trim() && !guardianAddress) problems.unshift("The guardian address isn't a Starknet address.");
   if (poolKey && !keySaved) problems.push("Download the pool key and confirm you saved it.");
 
   const set = (key: keyof CreateForm) => (event: ChangeEvent<HTMLInputElement>) => {
@@ -130,8 +127,9 @@ export default function CreateVaultPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <PageTitle title="Create a vault">
-        Your wallet becomes the leader. You name a guardian account and make the vault&apos;s pool key here,
-        because the vault needs both from the start. These terms are fixed once the vault exists.
+        Your wallet becomes the leader. You make the vault&apos;s pool key here, because the vault needs it
+        from the start. The factory names the guardian for every vault, so you don&apos;t pick one. These
+        terms are fixed once the vault exists.
       </PageTitle>
 
       <form
@@ -221,18 +219,21 @@ export default function CreateVaultPage() {
 
         <Card title="Guardian and pool key">
           <div className="space-y-4 text-sm">
-            <Field
-              id="guardian"
-              label="Guardian account: the vault's second signer, separate from your wallet"
-            >
-              <input
-                id="guardian"
-                className={`${input} font-mono`}
-                value={guardian}
-                onChange={(e) => setGuardian(e.target.value)}
-                placeholder="0x…"
-              />
-            </Field>
+            <p className="text-ink-2">
+              Guardian:{" "}
+              <span className="text-ink font-mono">
+                {terms.data
+                  ? shortAddress(terms.data.guardian)
+                  : terms.isError
+                    ? "this factory is an older version without a set guardian"
+                    : "loading…"}
+              </span>
+              . The factory sets it for every vault. It co-signs each pool action only after checking the
+              vault&apos;s limits, and the vault checks them again on chain.
+              {terms.data?.demoNav
+                ? " DEMO: on this factory the guardian also posts each NAV in place of a STARK proof."
+                : ""}
+            </p>
             <div className="space-y-2">
               <p className="text-ink-2">
                 The vault needs a pool key, fixed when it&apos;s created. It&apos;s made here in your browser

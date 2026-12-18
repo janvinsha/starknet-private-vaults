@@ -1,20 +1,34 @@
-# Sepolia deploy
+# Sepolia deploy (v7)
 
-Deploys the four Veilfund contracts against Starknet's real STRK20 privacy pool
-(`0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91`) and shadow-account
-anonymizer (`0x010a2285310c107c731d997afc147afb7495daff6397c2d242133d9fe8d9b147`), with test
-tokens, test Pragma prices and a test DEX, then opens one demo vault.
+v7 sits next to the v6 deploy and reuses its test tokens, test prices, test DEX, trade guard
+and guardian account. It adds:
+
+- **Real-pool factory**: vaults on Starknet's STRK20 pool
+  (`0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91`). Every NAV needs a
+  STARK proof, so these vaults can't post a NAV until prover access exists.
+- **Demo factory** (DEMO): vaults on our own test pool, test anonymizer and test shadow
+  accounts, with a demo NAV verifier that accepts the NAV the guardian posts. This is what runs
+  end to end today. It is labelled demo everywhere.
+
+Both factories name the same guardian for every vault, the hosted service in `server/`.
 
 ```sh
-scarb build
+bash ../cbuild.sh scarb build            # or: scarb build
 cd scripts/deploy && npm install
 mkdir -p classes && npm run classes
-node deploy.mjs <sncast account name | account address>
-node deploy.mjs <account> prices   # refresh the test prices, which expire after 48 hours
+# bundle for sending: esbuild deploy.mjs --bundle --platform=node --format=esm --outfile=dist/deploy.mjs
+node deploy.mjs <account>                # deploy; needs ../vault-deploy-v6/progress.json (or V6_DIR)
+node deploy.mjs <account> prices         # refresh the test prices, which expire after 48 hours
+GUARDIAN_URL=https://<guardian> node deploy.mjs <account> demo
 ```
 
-The script is resumable: it keeps its place in `progress.json`. It writes `pool-key.json` (the
-demo vault's pool key) and `guardian.env` (settings for the guardian service in `server/`).
-Those files and `progress.json` hold private keys and are gitignored.
+`demo` creates a vault on the demo factory with you as leader, stakes, deposits from a second
+wallet, shields into the test pool, posts a NAV, trades through a fresh shadow account,
+unshields, requests a withdrawal, posts a second NAV and has the depositor pay out their own
+withdrawal. Every pool action is co-signed by the hosted guardian.
 
-`DRY_RUN=1 node deploy.mjs <address>` prints the planned addresses without touching the chain.
+The script is resumable through `progress.json`. It writes `guardian.env` (the Railway
+variables), `pool-key.json` and `deployments-v7.json`. The first two hold keys and are
+gitignored. On the test pool the vault's pool key travels in pool calls, so treat it as public.
+
+`DRY_RUN=1 node deploy.mjs <address>` checks everything it builds without touching the chain.

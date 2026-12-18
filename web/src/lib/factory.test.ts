@@ -29,7 +29,6 @@ const PARAMS: CreateVaultParams = {
   symbol: "vIDX",
   asset: "0x1",
   tokens: ["0x2"],
-  guardian: "0x6a",
   nullifierKeyHash: 0x99n,
   fees: { entryFeeBps: 50, exitFeeBps: 50, managementFeeBps: 200 },
   guards: GUARDS,
@@ -61,7 +60,6 @@ describe("create vault", () => {
     expect(r.text()).toBe("vIDX");
     expect(r.felt()).toBe(1n);
     expect(r.array((x) => x.felt())).toEqual([2n]);
-    expect(r.felt()).toBe(0x6an);
     expect(r.felt()).toBe(0x99n);
     expect([r.number(), r.number(), r.number()]).toEqual([50, 50, 200]);
     expect(r.felt()).toBe(86_400n);
@@ -80,7 +78,6 @@ describe("create vault", () => {
       ...PARAMS,
       name: " ",
       tokens: ["0x1", "0x3"],
-      guardian: "0x1eade",
       nullifierKeyHash: 0n,
       fees: { entryFeeBps: 501, exitFeeBps: 0, managementFeeBps: 0 },
       guards: { ...GUARDS, maxSlippageBps: 0, minEpochInterval: 90_000n },
@@ -90,7 +87,6 @@ describe("create vault", () => {
       "Give the vault a name.",
       "Every traded token must be on the factory's list.",
       "List each traded token once, without the base asset.",
-      "The guardian must be a different account from you.",
       "Make the vault's pool key.",
       "The entry fee can be at most 5%.",
       "The minimum time between NAV epochs must be under the NAV age limit.",

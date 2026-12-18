@@ -15,7 +15,8 @@ pub trait IMockPrivacyPool<TState> {
         actions: Span<ClientAction>,
         signature: Span<felt252>,
     );
-    /// Direct setters, for NAV reporter tests that build pool state by hand.
+    /// Direct setters, for NAV reporter tests that build pool state by hand. They only work when
+    /// the pool was deployed with `test_setters`, which the Sepolia demo pool never is.
     fn register(ref self: TState, user_addr: ContractAddress, private_key: felt252);
     fn open_channel(ref self: TState, channel_marker: felt252);
     fn write_note(ref self: TState, note_id: felt252, note: Note);
@@ -33,7 +34,10 @@ pub mod MockPrivacyPool {
     use core::num::traits::Zero;
     use openzeppelin_interfaces::erc20::{IERC20Dispatcher, IERC20DispatcherTrait};
     use starknet::account::Call;
-    use starknet::storage::{Map, StorageMapReadAccess, StorageMapWriteAccess};
+    use starknet::storage::{
+        Map, StorageMapReadAccess, StorageMapWriteAccess, StoragePointerReadAccess,
+        StoragePointerWriteAccess,
+    };
     use starknet::syscalls::call_contract_syscall;
     use starknet::{ContractAddress, SyscallResultTrait, VALIDATED, get_contract_address};
     use crate::constants::ICUSTOM_SIGNATURE_VALIDATION_ID;
@@ -51,6 +55,15 @@ pub mod MockPrivacyPool {
         channels: Map<felt252, bool>,
         notes: Map<felt252, Note>,
         nullifiers: Map<felt252, bool>,
+        test_setters: bool,
+    }
+
+    /// `test_setters` turns on the direct setters, for local tests only. The demo pool on Sepolia
+    /// is deployed without them, so its state only changes through `execute_client`, which every
+    /// pool user must sign for, like the live pool.
+    #[constructor]
+    fn constructor(ref self: ContractState, test_setters: bool) {
+        self.test_setters.write(test_setters);
     }
 
     #[abi(embed_v0)]
@@ -212,18 +225,22 @@ pub mod MockPrivacyPool {
         }
 
         fn register(ref self: ContractState, user_addr: ContractAddress, private_key: felt252) {
+            assert(self.test_setters.read(), 'Pool: test setters off');
             self.public_keys.write(user_addr, derive_public_key(private_key));
         }
 
         fn open_channel(ref self: ContractState, channel_marker: felt252) {
+            assert(self.test_setters.read(), 'Pool: test setters off');
             self.channels.write(channel_marker, true);
         }
 
         fn write_note(ref self: ContractState, note_id: felt252, note: Note) {
+            assert(self.test_setters.read(), 'Pool: test setters off');
             self.notes.write(note_id, note);
         }
 
         fn use_note(ref self: ContractState, nullifier: felt252) {
+            assert(self.test_setters.read(), 'Pool: test setters off');
             assert(!self.nullifiers.read(nullifier), 'Pool: nullifier exists');
             self.nullifiers.write(nullifier, true);
         }

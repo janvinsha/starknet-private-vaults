@@ -8,6 +8,7 @@
 
 pub mod approval;
 pub mod constants;
+pub mod demo_nav_verifier;
 pub mod errors;
 pub mod factory;
 pub mod interfaces;

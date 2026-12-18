@@ -14,11 +14,17 @@
 //! single `compile_actions` call to its own pool with itself as the user and its own pool key,
 //! and only these actions:
 //!
+//! The guardian is whoever the factory names now (see `factory.cairo`), so it can move to
+//! StarkWare's Enclave without redeploying the vault.
+//!
 //! - Signed by the leader and the guardian together: register the viewing key, shield public
 //!   balances into notes (not in escape mode), move notes between the vault's own notes, unshield
 //!   to the vault's public balance, and trade.
 //! - Signed by either one alone: move notes between the vault's own notes and unshield to the
 //!   vault's public balance, so withdrawals and the escape hatch never depend on both.
+//!
+//! Withdrawals are paid from the vault's public balance by whoever is ready first: the
+//! depositor, the receiver, the leader or the guardian. The contract checks the payout.
 //!
 //! Every note, channel and open note must be to the vault itself. External invokes are refused.
 //! A trade withdraws the sold token to a fresh, undeployed shadow account of StarkWare's
@@ -57,6 +63,10 @@ pub mod PrivateVault {
         SRC5_ID,
     };
     use crate::interfaces::account::{IAccountDispatcher, IAccountDispatcherTrait};
+    use crate::interfaces::factory::{
+        INavVerifierDispatcher, INavVerifierDispatcherTrait, IVaultFactoryDispatcher,
+        IVaultFactoryDispatcherTrait,
+    };
     use crate::interfaces::private_vault::{
         IPoolSigner, IPrivateVault, IPrivateVaultNav, IPrivateVaultOperations, VaultConfig,
     };
@@ -74,7 +84,6 @@ pub mod PrivateVault {
     use crate::types::{
         Checkpoint, FeeConfig, Guards, NavReport, NavSnapshot, TokenAmount, TrackRecord,
         WithdrawalRequest, WithdrawalStatus, assert_valid_fees, assert_valid_guards,
-        assert_valid_signers,
     };
     use crate::{errors, math};
 
@@ -105,7 +114,7 @@ pub mod PrivateVault {
         asset: ContractAddress,
         share_decimals: u8,
         leader: ContractAddress,
-        guardian: ContractAddress,
+        factory: ContractAddress,
         pool: ContractAddress,
         anonymizer: ContractAddress,
         trade_guard: ContractAddress,
@@ -128,6 +137,8 @@ pub mod PrivateVault {
         trading_halted: bool,
         // Caps.
         deposits_in_epoch: Map<u64, u256>,
+        /// What withdrawals paid at the opening price, before the first proven NAV.
+        withdrawn_before_proof: u256,
         net_deposited: Map<ContractAddress, u256>,
         // Leader stake.
         leader_locked_shares: u256,
@@ -290,7 +301,7 @@ pub mod PrivateVault {
             asset,
             tokens,
             leader,
-            guardian,
+            factory,
             nullifier_key_hash,
             fee_config,
             guards,
@@ -304,14 +315,15 @@ pub mod PrivateVault {
         assert(
             asset.is_non_zero()
                 && leader.is_non_zero()
-                && guardian.is_non_zero()
+                && factory.is_non_zero()
                 && pool.is_non_zero()
                 && anonymizer.is_non_zero()
                 && trade_guard.is_non_zero()
                 && nav_reporter.is_non_zero(),
             errors::ZERO_ADDRESS,
         );
-        assert_valid_signers(leader, guardian, nullifier_key_hash);
+        // The factory checked the leader against its guardian; the signature check repeats it.
+        assert(nullifier_key_hash != 0, errors::ZERO_KEY);
         assert_valid_config(oracle);
         assert(tokens.len() != 0 && *tokens.at(0).token == asset, errors::TOKEN_NOT_ALLOWED);
         assert(tokens.len().into() <= MAX_TRACKED_TOKENS, errors::TOO_MANY_TOKENS);
@@ -322,7 +334,7 @@ pub mod PrivateVault {
         self.share_decimals.write(asset_decimals + DECIMALS_OFFSET);
         self.asset.write(asset);
         self.leader.write(leader);
-        self.guardian.write(guardian);
+        self.factory.write(factory);
         self.pool.write(pool);
         self.anonymizer.write(anonymizer);
         self.trade_guard.write(trade_guard);
@@ -486,7 +498,11 @@ pub mod PrivateVault {
         }
 
         fn guardian(self: @ContractState) -> ContractAddress {
-            self.guardian.read()
+            self._guardian()
+        }
+
+        fn factory(self: @ContractState) -> ContractAddress {
+            self.factory.read()
         }
 
         fn fee_config(self: @ContractState) -> FeeConfig {
@@ -558,7 +574,8 @@ pub mod PrivateVault {
 
         fn preview_withdrawal(self: @ContractState, shares: u256) -> u256 {
             let exit_fee_shares = math::bps_of_up(shares, self.fee_config.read().exit_fee_bps);
-            let (nav, supply) = self._price_basis();
+            // Before the first proven NAV, withdrawals are paid at the opening price.
+            let (nav, supply) = self._deposit_basis();
             math::shares_to_assets(shares - exit_fee_shares, nav, supply)
         }
 
@@ -633,11 +650,25 @@ pub mod PrivateVault {
             // The NAV is proven client-side, the way STRK20 proves pool actions: the reporter ran
             // in the virtual Starknet OS against the snapshot's block, and this transaction
             // carries that proof. Its facts must hold the hash of the exact message we expect.
-            let facts = proof_facts::read_proof_facts();
-            assert(facts.base_block_number == snapshot.block_number, errors::WRONG_PROOF_BLOCK);
+            // Until prover access exists, the factory may name a verifier that checks the report
+            // instead (demo only); zero means the proof is required.
             let output = self._expected_output(report, snapshot);
             let message = proof_facts::message_hash(self.nav_reporter.read(), output.span());
-            assert(proof_facts::proves_message(@facts, message), errors::INVALID_PROOF);
+            let verifier = IVaultFactoryDispatcher { contract_address: self.factory.read() }
+                .nav_verifier();
+            if verifier.is_zero() {
+                let facts = proof_facts::read_proof_facts();
+                assert(
+                    facts.base_block_number == snapshot.block_number, errors::WRONG_PROOF_BLOCK,
+                );
+                assert(proof_facts::proves_message(@facts, message), errors::INVALID_PROOF);
+            } else {
+                assert(
+                    INavVerifierDispatcher { contract_address: verifier }
+                        .verify(get_contract_address(), get_caller_address(), message),
+                    errors::INVALID_PROOF,
+                );
+            }
 
             let checkpoint = Checkpoint {
                 epoch: report.epoch,
@@ -646,7 +677,7 @@ pub mod PrivateVault {
                 total_supply: snapshot.total_supply,
                 share_price_wad: math::share_price_wad(report.nav, snapshot.total_supply),
                 holdings_commitment: report.holdings_commitment,
-                proof_block: facts.base_block_number,
+                proof_block: snapshot.block_number,
             };
             self.checkpoints.push(checkpoint);
             self.latest_proven_epoch.write(report.epoch);
@@ -704,22 +735,40 @@ pub mod PrivateVault {
             ref self: ContractState, request_id: u64, payouts: Span<TokenAmount>,
         ) {
             self.reentrancy_guard.start();
-            self._assert_guardian();
             assert(!self.escape_mode.read(), errors::ESCAPE_MODE);
             let mut request = self._pending_request(request_id);
+            let caller = get_caller_address();
+            assert(
+                caller == request.owner
+                    || caller == request.receiver
+                    || caller == self.leader.read()
+                    || caller == self._guardian(),
+                errors::CANNOT_PAY,
+            );
 
-            // Forward pricing: a request is paid at a NAV snapshotted after it was made, so
-            // nobody can request against a NAV they already know is out of date.
-            assert(self.checkpoints.len() != 0, errors::NAV_TOO_OLD);
-            let checkpoint = self.checkpoints.at(self.checkpoints.len() - 1).read();
-            assert(checkpoint.timestamp >= request.requested_at, errors::NAV_TOO_OLD);
-            assert(self._is_nav_fresh(), errors::STALE_NAV);
+            let before_first_proof = self.checkpoints.len() == 0;
+            let (nav, supply, epoch) = if before_first_proof {
+                // Nothing can have been traded before the first proven NAV (trading needs a
+                // fresh one), so the vault is worth exactly its net deposits: the opening price.
+                let (nav, supply) = self._deposit_basis();
+                (nav, supply, 0)
+            } else {
+                // Forward pricing: a request is paid at a NAV snapshotted after it was made, so
+                // nobody can request against a NAV they already know is out of date.
+                let checkpoint = self.checkpoints.at(self.checkpoints.len() - 1).read();
+                assert(checkpoint.timestamp >= request.requested_at, errors::NAV_TOO_OLD);
+                assert(self._is_nav_fresh(), errors::STALE_NAV);
+                (checkpoint.nav, checkpoint.total_supply, checkpoint.epoch)
+            };
 
             let exit_fee_shares = math::bps_of_up(
                 request.shares, self.fee_config.read().exit_fee_bps,
             );
             let net_shares = request.shares - exit_fee_shares;
-            let owed = math::shares_to_assets(net_shares, checkpoint.nav, checkpoint.total_supply);
+            let owed = math::shares_to_assets(net_shares, nav, supply);
+            if before_first_proof {
+                self.withdrawn_before_proof.write(self.withdrawn_before_proof.read() + owed);
+            }
 
             let asset = self.asset.read();
             let mut paid_value = 0;
@@ -760,9 +809,7 @@ pub mod PrivateVault {
 
             self
                 .emit(
-                    WithdrawalFulfilled {
-                        request_id, owed, paid_value, exit_fee_shares, epoch: checkpoint.epoch,
-                    },
+                    WithdrawalFulfilled { request_id, owed, paid_value, exit_fee_shares, epoch },
                 );
             self.reentrancy_guard.end();
         }
@@ -839,13 +886,17 @@ pub mod PrivateVault {
                 .try_into()
                 .expect(errors::BAD_SIGNATURE);
             assert(get_block_timestamp() <= expires, errors::SIGNATURE_EXPIRED);
+            let leader = self.leader.read();
+            let guardian = self._guardian();
             if kind == JOINT {
-                self._verify_signer(self.leader.read(), actions, expires, ref reader);
-                self._verify_signer(self.guardian.read(), actions, expires, ref reader);
+                // Both signatures mean nothing if one party holds both roles.
+                assert(leader != guardian, errors::SAME_SIGNERS);
+                self._verify_signer(leader, actions, expires, ref reader);
+                self._verify_signer(guardian, actions, expires, ref reader);
             } else if kind == LEADER_ALONE {
-                self._verify_signer(self.leader.read(), actions, expires, ref reader);
+                self._verify_signer(leader, actions, expires, ref reader);
             } else if kind == GUARDIAN_ALONE {
-                self._verify_signer(self.guardian.read(), actions, expires, ref reader);
+                self._verify_signer(guardian, actions, expires, ref reader);
             } else {
                 core::panic_with_felt252(errors::BAD_SIGNATURE);
             }
@@ -1127,7 +1178,11 @@ pub mod PrivateVault {
         }
 
         fn _assert_guardian(self: @ContractState) {
-            assert(get_caller_address() == self.guardian.read(), errors::NOT_GUARDIAN);
+            assert(get_caller_address() == self._guardian(), errors::NOT_GUARDIAN);
+        }
+
+        fn _guardian(self: @ContractState) -> ContractAddress {
+            IVaultFactoryDispatcher { contract_address: self.factory.read() }.guardian()
         }
 
         fn _is_tracked(self: @ContractState, token: ContractAddress) -> bool {
@@ -1227,6 +1282,15 @@ pub mod PrivateVault {
             while epoch <= latest {
                 total += self.deposits_in_epoch.read(epoch);
                 epoch += 1;
+            }
+            if count == 0 {
+                // Before the first proof, withdrawals are paid from these deposits.
+                let withdrawn = self.withdrawn_before_proof.read();
+                return if total > withdrawn {
+                    total - withdrawn
+                } else {
+                    0
+                };
             }
             total
         }

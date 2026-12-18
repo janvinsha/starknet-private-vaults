@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import type { Call } from "starknet";
 
 import { useReadyToTransact } from "@/components/network-guard";
 import { useVaultClient } from "@/components/providers";
@@ -131,6 +132,9 @@ function PendingWithdrawals({ vault, requests }: { vault: VaultSummary; requests
                     Open escape hatch
                   </Button>
                 )}
+                {!vault.flags.escapeMode && (
+                  <PayOut vault={vault} request={w} disabled={!ready || tx.busy} send={(c) => tx.send([c])} />
+                )}
                 <Button
                   variant="secondary"
                   disabled={!ready || tx.busy}
@@ -144,10 +148,41 @@ function PendingWithdrawals({ vault, requests }: { vault: VaultSummary; requests
         })}
       </ul>
       <p className="text-muted text-xs">
-        If a request waits more than {formatDuration(vault.guards.escapeDelay)}, anyone can open the escape
+        You can pay out your own request once a NAV posted after it is on chain and the vault has the
+        money unshielded. If a request waits more than {formatDuration(vault.guards.escapeDelay)}, anyone can open the escape
         hatch and every holder can take their slice of the vault directly.
       </p>
       <TransactionStatus state={tx.state} successText="Done." />
     </div>
+  );
+}
+
+/** Self-serve payout: the depositor pays their own request, priced by the vault's NAV. */
+function PayOut({
+  vault,
+  request,
+  disabled,
+  send,
+}: {
+  vault: VaultSummary;
+  request: WithdrawalRequest;
+  disabled: boolean;
+  send: (call: Call) => unknown;
+}) {
+  const client = useVaultClient();
+  const check = useQuery({
+    queryKey: ["vault", vault.address, "payout", request.id.toString()],
+    queryFn: () => client.payoutCheck(request, vault.asset.address, vault.guards.payoutToleranceBps),
+    refetchInterval: 15_000,
+  });
+  if (!check.data) return null;
+  if (check.data.blocker) return <span className="text-muted self-center text-xs">{check.data.blocker}</span>;
+  return (
+    <Button
+      disabled={disabled}
+      onClick={() => send(client.fulfillCall(request.id, vault.asset.address, check.data!.pay))}
+    >
+      Pay out {formatUnits(check.data.pay, vault.asset.decimals)} {vault.asset.symbol}
+    </Button>
   );
 }

@@ -2,6 +2,7 @@
   "network": "sepolia",
   "deployedAt": "2026-12-17",
   "bundle": "vault-deploy-v6",
+  "next": "vault-deploy-v7 (branch v7-demo): a factory-set guardian on the real STRK20 pool, plus a demo factory on a test pool with guardian-posted NAV. Its addresses go here once it is deployed.",
   "starkware": {
     "pool": "0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91",
     "anonymizer": "0x010a2285310c107c731d997afc147afb7495daff6397c2d242133d9fe8d9b147"

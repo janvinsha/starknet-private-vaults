@@ -36,7 +36,6 @@ describe("create form", () => {
         symbol: "vBLUE",
         asset: "0x1",
         tokens: [],
-        guardian: "0x2",
         nullifierKeyHash: 5n,
         fees: read.fees,
         guards: read.guards,

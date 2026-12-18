@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import type { ReactNode } from "react";
 
+import { DemoBanner } from "@/components/demo-banner";
 import { Header } from "@/components/header";
 import { LogoMark } from "@/components/logo";
 import { Providers } from "@/components/providers";
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <Header />
             <main id="main" className="lg:pl-[248px]">
               <div className="mx-auto max-w-[1080px] px-5 pt-6 pb-24 sm:px-8 lg:pt-32 lg:pr-12">
+                <DemoBanner />
                 {children}
               </div>
             </main>

@@ -28,7 +28,6 @@ export type CreateVaultParams = {
   asset: string;
   /** Other tokens the vault may trade into, from the factory's list. */
   tokens: string[];
-  guardian: string;
   nullifierKeyHash: bigint;
   fees: FeeConfig;
   guards: Guards;
@@ -67,10 +66,6 @@ export function createProblems(
   }
   if (extras.length + 1 > LIMITS.maxTrackedTokens)
     problems.push(`A vault holds at most ${LIMITS.maxTrackedTokens} tokens.`);
-  if (!params.guardian || BigInt(params.guardian) === 0n)
-    problems.push("Enter the guardian's account address.");
-  else if (leader && BigInt(params.guardian) === BigInt(leader))
-    problems.push("The guardian must be a different account from you.");
   if (params.nullifierKeyHash === 0n) problems.push("Make the vault's pool key.");
   if (fees.entryFeeBps > LIMITS.maxEntryFeeBps) problems.push("The entry fee can be at most 5%.");
   if (fees.exitFeeBps > LIMITS.maxExitFeeBps) problems.push("The exit fee can be at most 5%.");
@@ -118,7 +113,6 @@ export function serializeCreateParams(p: CreateVaultParams): string[] {
     toAddress(p.asset),
     num.toHex(p.tokens.length),
     ...p.tokens.map((t) => toAddress(t)),
-    toAddress(p.guardian),
     num.toHex(p.nullifierKeyHash),
     num.toHex(p.fees.entryFeeBps),
     num.toHex(p.fees.exitFeeBps),
@@ -163,6 +157,16 @@ export class FactoryClient {
 
   async isVault(address: string): Promise<boolean> {
     return (await this.call("is_vault", [address])).bool();
+  }
+
+  /** The guardian the factory names for every vault it creates. */
+  async guardian(): Promise<string> {
+    return (await this.call("guardian")).hex();
+  }
+
+  /** The NAV verifier, or zero when every NAV needs a STARK proof. */
+  async navVerifier(): Promise<string> {
+    return (await this.call("nav_verifier")).hex();
   }
 
   async allowedTokens(): Promise<TokenFeed[]> {

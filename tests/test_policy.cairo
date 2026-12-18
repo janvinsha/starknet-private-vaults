@@ -1,13 +1,16 @@
 //! What the vault will and won't approve when the pool asks. Every case runs through the mock
 //! pool, which asks the vault exactly as the live pool does.
 
-use private_vaults::interfaces::private_vault::IPoolSignerDispatcherTrait;
+use private_vaults::interfaces::factory::IVaultFactoryDispatcherTrait;
+use private_vaults::interfaces::private_vault::{IPoolSignerDispatcherTrait, IPrivateVaultDispatcherTrait};
 use private_vaults::mocks::privacy_pool::IMockPrivacyPoolDispatcherTrait;
 use private_vaults::private_vault::PrivateVault::{GUARDIAN_ALONE, JOINT, LEADER_ALONE};
 use private_vaults::strk20::actions::{
     ClientAction, ComputeAndInvokeInput, CreateEncNoteInput, CreateOpenNoteInput, DepositInput,
     InvokeExternalInput, OpenChannelInput, SetViewingKeyInput, WithdrawInput,
 };
+use snforge_std::signature::KeyPairTrait;
+use snforge_std::signature::stark_curve::StarkCurveKeyPairImpl;
 use snforge_std::start_cheat_block_timestamp_global;
 use starknet::account::Call;
 use starknet::{VALIDATED, get_block_timestamp};
@@ -403,4 +406,60 @@ fn test_direct_check_returns_validated() {
             ),
         VALIDATED,
     );
+}
+
+/// The factory's owner moves the guardian; once the delay passes, the vault takes the new
+/// guardian's signature and refuses the old one's, with no redeploy.
+#[test]
+fn test_vault_follows_the_factorys_guardian() {
+    let env = setup();
+    let new_secret: felt252 = 0x9e1d;
+    let new_guardian = crate::utils::deploy(
+        "MockAccount", array![KeyPairTrait::from_secret_key(new_secret).public_key],
+    );
+    snforge_std::start_cheat_caller_address(env.factory, crate::utils::factory_owner());
+    env.factory().set_guardian(new_guardian);
+    snforge_std::stop_cheat_caller_address(env.factory);
+    env.warp(private_vaults::constants::GUARDIAN_CHANGE_DELAY);
+    assert_eq!(env.vault().guardian(), new_guardian);
+
+    let actions = array![ClientAction::SetViewingKey(SetViewingKeyInput { random: 'VK' })].span();
+    let expires = get_block_timestamp() + 600;
+    let mut signature = array![JOINT, expires.into()];
+    env.sign_as(LEADER_SECRET, env.leader, actions, expires, ref signature);
+    env.sign_as(new_secret, new_guardian, actions, expires, ref signature);
+    env.mock_pool().execute_client(env.vault, POOL_KEY, actions, signature.span());
+}
+
+#[test]
+#[should_panic(expected: 'Policy: bad signature')]
+fn test_old_guardian_refused_after_change() {
+    let env = setup();
+    let other = crate::utils::deploy(
+        "MockAccount", array![KeyPairTrait::from_secret_key(0x9e1d).public_key],
+    );
+    snforge_std::start_cheat_caller_address(env.factory, crate::utils::factory_owner());
+    env.factory().set_guardian(other);
+    snforge_std::stop_cheat_caller_address(env.factory);
+    env.warp(private_vaults::constants::GUARDIAN_CHANGE_DELAY);
+    let actions = array![ClientAction::SetViewingKey(SetViewingKeyInput { random: 'VK' })].span();
+    env.mock_pool().execute_client(env.vault, POOL_KEY, actions, env.signature(JOINT, actions));
+}
+
+/// If the factory ever named a vault's own leader as guardian, one party would hold both keys,
+/// so the vault refuses joint signatures.
+#[test]
+#[should_panic(expected: 'Vault: leader is guardian')]
+fn test_joint_refused_when_leader_is_guardian() {
+    let env = setup();
+    snforge_std::start_cheat_caller_address(env.factory, crate::utils::factory_owner());
+    env.factory().set_guardian(env.leader);
+    snforge_std::stop_cheat_caller_address(env.factory);
+    env.warp(private_vaults::constants::GUARDIAN_CHANGE_DELAY);
+    let actions = array![ClientAction::SetViewingKey(SetViewingKeyInput { random: 'VK' })].span();
+    let expires = get_block_timestamp() + 600;
+    let mut signature = array![JOINT, expires.into()];
+    env.sign_as(LEADER_SECRET, env.leader, actions, expires, ref signature);
+    env.sign_as(LEADER_SECRET, env.leader, actions, expires, ref signature);
+    env.mock_pool().execute_client(env.vault, POOL_KEY, actions, signature.span());
 }
