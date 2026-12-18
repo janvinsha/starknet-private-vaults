@@ -47,7 +47,7 @@ export function Header() {
       href="/"
       className="text-ink group flex shrink-0 items-center gap-2.5 text-[15px] font-semibold tracking-tight"
     >
-      <LogoMark className="size-6 transition-transform duration-500 ease-[var(--ease-spring)] group-hover:-rotate-6 group-active:scale-90" />
+      <LogoMark className="size-7 transition-transform duration-300 group-active:scale-90" />
       Veilfund
     </Link>
   );
