@@ -214,39 +214,69 @@ function Arrow() {
 /** A sketch of what an outside observer sees versus what a depositor sees. */
 function LedgerCard() {
   const rows = [
-    { label: "Vault holdings", seen: "Hidden" },
-    { label: "Leader's last trade", seen: "Hidden" },
-    { label: "Share price", seen: "Public, with proof" },
+    { label: "Vault holdings", hidden: true },
+    { label: "Leader's last trade", hidden: true },
+    { label: "Share price", hidden: false },
   ];
   return (
     <figure className="group bg-paper rounded-[28px] p-3">
       <div className="bg-surface rounded-[20px] shadow-[0_1px_2px_rgb(0_0_0/0.04),0_10px_28px_-14px_rgb(0_0_0/0.2)] transition-[transform,box-shadow] duration-500 ease-[var(--ease-out-soft)] group-hover:-translate-y-1 group-hover:shadow-[0_2px_4px_rgb(0_0_0/0.04),0_22px_40px_-16px_rgb(0_0_0/0.26)]">
-        <figcaption className="border-line text-ink-2 flex h-12 items-center justify-between border-b px-5 text-xs">
+        <div className="border-line text-ink-2 flex h-12 items-center justify-between border-b px-5 text-xs">
           <span className="text-ink text-[13px] font-medium">What the chain sees</span>
           <span className="bg-paper rounded-full px-2 py-0.5 font-mono text-[11px]">example</span>
-        </figcaption>
+        </div>
         <dl className="divide-line divide-y">
-          {rows.map((row) => {
-            const hidden = row.seen === "Hidden";
-            return (
-              <div key={row.label} className="flex items-center justify-between gap-4 px-5 py-4">
-                <dt className="text-ink-2">{row.label}</dt>
-                <dd
-                  className={
-                    hidden
-                      ? "animate-shimmer h-3.5 w-24 rounded-full bg-[linear-gradient(90deg,#d9d5fb_0%,#d9d5fb_35%,#f4f2ff_50%,#d9d5fb_65%,#d9d5fb_100%)] bg-[length:200%_100%] shadow-[inset_0_0_0_1px_rgb(91_76_245/0.12)]"
-                      : "unveil text-veil font-mono text-xs [--unveil-delay:600ms]"
-                  }
-                  aria-label={row.seen}
-                >
-                  {hidden ? null : row.seen}
+          {rows.map((row) => (
+            <div key={row.label} className="flex items-center justify-between gap-4 px-5 py-4">
+              <dt className="text-ink-2">{row.label}</dt>
+              {row.hidden ? (
+                <dd className="bg-veil-wash text-veil inline-flex items-center gap-1.5 rounded-full py-1 pr-3 pl-2.5 text-xs font-medium">
+                  <LockIcon />
+                  Hidden
                 </dd>
-              </div>
-            );
-          })}
+              ) : (
+                <dd className="flex items-center gap-2">
+                  <span className="unveil text-ink font-mono text-sm tabular-nums [--unveil-delay:500ms]">
+                    1.042 USDC
+                  </span>
+                  <span className="text-good bg-good/10 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium">
+                    <CheckIcon />
+                    Proven
+                  </span>
+                </dd>
+              )}
+            </div>
+          ))}
         </dl>
       </div>
+      <figcaption className="text-ink-2 px-3 pt-3 pb-1 text-[13px] leading-relaxed">
+        Holdings and trades stay private. Only the share price is published, with a STARK proof.
+      </figcaption>
     </figure>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 12 12" aria-hidden="true" className="size-3">
+      <rect x="2.25" y="5.25" width="7.5" height="5.25" rx="1.25" fill="currentColor" />
+      <path d="M4 5.25V4a2 2 0 0 1 4 0v1.25" fill="none" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 12 12" aria-hidden="true" className="size-2.5">
+      <path
+        d="M2.5 6.2 5 8.5l4.5-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 

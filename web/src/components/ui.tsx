@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
 /** Shared style for form labels and legends. */
 export const fieldLabel = "mb-1.5 block text-xs font-medium text-ink-2";
@@ -185,5 +185,41 @@ export function Chip({
       </span>
       {children}
     </label>
+  );
+}
+
+/**
+ * A select drawn like the other fields, with its own chevron and room for it on the right.
+ * `wrapperClassName` sets the width; it hugs its options unless told otherwise.
+ */
+export function Select({
+  wrapperClassName = "",
+  className = "",
+  pill = false,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { wrapperClassName?: string; pill?: boolean }) {
+  return (
+    <div className={`group/select relative ${wrapperClassName}`}>
+      <select
+        {...props}
+        className={`bg-paper text-ink hover:bg-paper-2 focus:border-veil/45 focus:bg-surface focus:ring-veil/10 h-10 w-full cursor-pointer appearance-none border border-transparent pr-10 pl-3.5 text-sm transition-[background-color,border-color,box-shadow] duration-200 outline-none focus:ring-4 sm:h-9 ${
+          pill ? "rounded-full pl-4" : "rounded-xl"
+        } ${className}`}
+      />
+      <svg
+        viewBox="0 0 12 12"
+        aria-hidden="true"
+        className="text-ink-2 pointer-events-none absolute top-1/2 right-3.5 size-3 -translate-y-1/2 transition-transform duration-300 group-focus-within/select:rotate-180"
+      >
+        <path
+          d="M3 4.5 6 7.5l3-3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
   );
 }

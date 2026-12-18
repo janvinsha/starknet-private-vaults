@@ -7,7 +7,7 @@ import { useReadyToTransact } from "@/components/network-guard";
 import { useApp } from "@/components/providers";
 import { TransactionStatus } from "@/components/transaction-status";
 import { PageTitle } from "@/components/page-title";
-import { Button, buttonPrimary, Card, Chip, Notice, fieldInput, fieldLabel } from "@/components/ui";
+import { Button, buttonPrimary, Card, Chip, Notice, Select, fieldInput, fieldLabel } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { useAllowedTokens } from "@/hooks/use-explorer";
 import { useTransaction } from "@/hooks/use-transaction";
@@ -174,9 +174,8 @@ export default function CreateVaultPage() {
             ) : (
               <>
                 <Field id="vault-asset" label="Base asset: deposits, withdrawals and NAV are in this token">
-                  <select
+                  <Select
                     id="vault-asset"
-                    className={input}
                     value={asset}
                     onChange={(e) => {
                       setAsset(e.target.value);
@@ -189,7 +188,7 @@ export default function CreateVaultPage() {
                         {f.symbol}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <fieldset>
                   <legend className={fieldLabel}>

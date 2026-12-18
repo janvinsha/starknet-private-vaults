@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useApp } from "@/components/providers";
 import { Reveal } from "@/components/motion";
 import { PageTitle } from "@/components/page-title";
-import { Amount, buttonPrimary, buttonSecondary, Chip, fieldInput, Notice } from "@/components/ui";
+import { Amount, buttonPrimary, buttonSecondary, Chip, fieldInput, Notice, Select } from "@/components/ui";
 import { useWallet } from "@/components/wallet/wallet-provider";
 import { useExplorer } from "@/hooks/use-explorer";
 import { describeError } from "@/lib/errors";
@@ -75,20 +75,21 @@ export default function ExplorePage() {
               placeholder="Search name, symbol, token or address"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className={`${control} w-auto min-w-0 flex-1 basis-56`}
+              className={`${control} min-w-0 flex-1 basis-56`}
             />
-            <select
+            <Select
               aria-label="Sort vaults"
               value={sort}
               onChange={(event) => setSort(event.target.value as SortKey)}
-              className={`${control} w-auto cursor-pointer pr-8`}
+              pill
+              wrapperClassName="w-auto shrink-0"
             >
               {SORTS.map((item) => (
                 <option key={item.key} value={item.key}>
                   {item.label}
                 </option>
               ))}
-            </select>
+            </Select>
             <Chip checked={provenOnly} onChange={setProvenOnly}>
               Proven NAV only
             </Chip>
