@@ -36,6 +36,7 @@ export function VaultTerms({ vault }: { vault: VaultSummary }) {
     ["Largest trade", `${formatBps(guards.maxTradeBps)} of NAV`],
     ["Worst trade price", `${formatBps(guards.maxSlippageBps)} under Pragma`],
     ["Loss stop", `trading stops for good ${formatBps(guards.lossStopBps)} below the peak`],
+    ["Minimum time between NAV snapshots", formatDuration(guards.minEpochInterval)],
     ["NAV must be proven every", formatDuration(guards.maxNavAge)],
     ["Escape hatch opens after a withdrawal waits", formatDuration(guards.escapeDelay)],
     ["Vault cap", cap(guards.vaultDepositCap)],

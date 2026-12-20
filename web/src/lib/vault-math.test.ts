@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDuration, withSlippage } from "@/lib/vault-math";
+import { formatDuration, nextNavSnapshotAt, withSlippage } from "@/lib/vault-math";
 
 describe("withSlippage", () => {
   it("rounds the minimum down", () => {
@@ -19,5 +19,15 @@ describe("formatDuration", () => {
     expect(formatDuration(3_600n)).toBe("1 hour");
     expect(formatDuration(150n)).toBe("2 minutes");
     expect(formatDuration(1n)).toBe("1 second");
+  });
+});
+
+describe("nextNavSnapshotAt", () => {
+  it("uses the minimum interval after the previous snapshot was proven", () => {
+    expect(nextNavSnapshotAt(100n, 3_600n, 86_400n, true)).toBe(3_700n);
+  });
+
+  it("waits until the NAV age limit when the previous snapshot is unproven", () => {
+    expect(nextNavSnapshotAt(100n, 3_600n, 86_400n, false)).toBe(86_500n);
   });
 });

@@ -26,3 +26,17 @@ export function formatDuration(seconds: bigint): string {
   }
   return `${s} second${s === 1 ? "" : "s"}`;
 }
+
+/** Earliest time another snapshot may be opened under the vault's epoch rules. */
+export function nextNavSnapshotAt(
+  snapshotTimestamp: bigint,
+  minEpochInterval: bigint,
+  maxNavAge: bigint,
+  previousSnapshotProven: boolean,
+): bigint {
+  const minimumIntervalAt = snapshotTimestamp + minEpochInterval;
+  if (previousSnapshotProven) return minimumIntervalAt;
+
+  const maxAgeAt = snapshotTimestamp + maxNavAge;
+  return minimumIntervalAt > maxAgeAt ? minimumIntervalAt : maxAgeAt;
+}

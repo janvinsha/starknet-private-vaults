@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useReadyToTransact } from "@/components/network-guard";
@@ -11,11 +11,12 @@ import { useWallet } from "@/components/wallet/wallet-provider";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useFactoryTerms } from "@/hooks/use-explorer";
 import { useTransaction } from "@/hooks/use-transaction";
-import { usePosition, useWithdrawalQueue } from "@/hooks/use-vault";
+import { useCheckpoints, usePosition, useWithdrawalQueue, vaultKeys } from "@/hooks/use-vault";
+import { describeError } from "@/lib/errors";
 import { formatBps, formatUnits, parseUnits, shortAddress, toInputValue } from "@/lib/format";
 import { leaderStakeBps } from "@/lib/metrics";
 import type { VaultSummary } from "@/lib/vault";
-import { formatDuration, withSlippage } from "@/lib/vault-math";
+import { formatDuration, nextNavSnapshotAt, withSlippage } from "@/lib/vault-math";
 import {
   guardianPost,
   navMessage,
@@ -119,8 +120,10 @@ function StakeForm({ vault }: { vault: VaultSummary }) {
 
 function NavForm({ vault }: { vault: VaultSummary }) {
   const { config, factory, provider } = useApp();
+  const queryClient = useQueryClient();
   const { account, address } = useWallet();
   const terms = useFactoryTerms();
+  const checkpoints = useCheckpoints();
   const [poolKey, setPoolKey] = useState<bigint | null>(null);
   const [keyName, setKeyName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -130,6 +133,27 @@ function NavForm({ vault }: { vault: VaultSummary }) {
     "unknown" | "checking" | "registered" | "not-registered" | "different-key" | "error"
   >("unknown");
   const [operation, setOperation] = useState<"register" | "nav" | null>(null);
+  const currentBlock = useQuery({
+    queryKey: ["vault", vault.address, "nav-current-block", config.chainId],
+    queryFn: async () => BigInt((await provider.getBlock("latest")).timestamp),
+    refetchInterval: 15_000,
+    enabled: vault.snapshot.epoch > 0n && Boolean(terms.data?.demoNav && config.guardianUrl),
+  });
+  const latestCheckpoint = checkpoints.data?.at(-1);
+  const previousSnapshotProven = latestCheckpoint?.epoch === vault.snapshot.epoch;
+  const nextSnapshotAt =
+    vault.snapshot.epoch === 0n
+      ? null
+      : nextNavSnapshotAt(
+          vault.snapshot.timestamp,
+          vault.guards.minEpochInterval,
+          vault.guards.maxNavAge,
+          previousSnapshotProven,
+        );
+  const navTimingReady =
+    nextSnapshotAt === null ||
+    (checkpoints.isSuccess && currentBlock.data !== undefined && currentBlock.data >= nextSnapshotAt);
+  const timingError = checkpoints.error ?? currentBlock.error;
 
   if (!terms.data?.demoNav) return null;
   if (!config.guardianUrl) {
@@ -224,7 +248,7 @@ function NavForm({ vault }: { vault: VaultSummary }) {
   }
 
   async function postNav() {
-    if (!account || !address || !poolKey || registrationStatus !== "registered") return;
+    if (!account || !address || !poolKey || registrationStatus !== "registered" || !navTimingReady) return;
     setBusy(true);
     setOperation("nav");
     setError(null);
@@ -263,6 +287,10 @@ function NavForm({ vault }: { vault: VaultSummary }) {
         holdingsCommitment: BigInt(posted.holdingsCommitment),
         transactions: posted.transactions,
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: vaultKeys.summary(vault.address) }),
+        queryClient.invalidateQueries({ queryKey: vaultKeys.checkpoints(vault.address) }),
+      ]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not post NAV.");
     } finally {
@@ -307,11 +335,20 @@ function NavForm({ vault }: { vault: VaultSummary }) {
         )}
         <Button
           onClick={() => void postNav()}
-          disabled={!poolKey || !account || busy || registrationStatus !== "registered"}
+          disabled={!poolKey || !account || busy || registrationStatus !== "registered" || !navTimingReady}
         >
           {operation === "nav" ? "Posting NAV…" : "Post NAV"}
         </Button>
       </div>
+      {vault.snapshot.epoch > 0n && !navTimingReady && (
+        <Notice tone={timingError ? "error" : "info"}>
+          {timingError
+            ? `Could not verify NAV timing: ${describeError(timingError)}`
+            : nextSnapshotAt !== null && currentBlock.data !== undefined
+              ? `Post NAV will be available in ${formatDuration(nextSnapshotAt - currentBlock.data)}.`
+              : "Checking whether another NAV snapshot can be taken…"}
+        </Notice>
+      )}
       {registrationStatus === "checking" && <Notice>Checking whether this pool key is registered…</Notice>}
       {registrationStatus === "registered" && (
         <Notice tone="success">Pool key is registered for this vault.</Notice>
