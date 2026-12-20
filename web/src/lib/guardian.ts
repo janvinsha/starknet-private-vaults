@@ -1,4 +1,4 @@
-import { hash, typedData, type AccountInterface, type Call, type TypedData } from "starknet";
+import { ec, hash, typedData, type AccountInterface, type Call, type TypedData } from "starknet";
 
 import { toAddress } from "./felt";
 
@@ -118,6 +118,10 @@ export function registerPoolCall(
       ...signature.map((value) => "0x" + value.toString(16)),
     ],
   };
+}
+
+export function poolPublicKey(poolKey: bigint): bigint {
+  return BigInt(ec.starkCurve.getStarkKey("0x" + poolKey.toString(16)));
 }
 
 export async function guardianPost<T>(baseUrl: string, path: string, body?: unknown): Promise<T> {

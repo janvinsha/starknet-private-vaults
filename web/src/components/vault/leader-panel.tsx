@@ -22,6 +22,7 @@ import {
   randomFelt,
   registerActionsHash,
   registerPoolCall,
+  poolPublicKey,
   signApproval,
   type GuardianNavResult,
 } from "@/lib/guardian";
@@ -123,6 +124,10 @@ function NavForm({ vault }: { vault: VaultSummary }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GuardianNavResult | null>(null);
+  const [registrationStatus, setRegistrationStatus] = useState<
+    "unknown" | "checking" | "registered" | "not-registered" | "different-key" | "error"
+  >("unknown");
+  const [operation, setOperation] = useState<"register" | "nav" | null>(null);
 
   if (!terms.data?.demoNav) return null;
   if (!config.guardianUrl) {
@@ -136,21 +141,41 @@ function NavForm({ vault }: { vault: VaultSummary }) {
 
   async function readKey(file: File) {
     setError(null);
+    setResult(null);
     try {
       const parsed = JSON.parse(await file.text()) as { pool_key?: string };
       if (!parsed.pool_key) throw new Error("This file has no pool_key field.");
-      setPoolKey(BigInt(parsed.pool_key));
+      const key = BigInt(parsed.pool_key);
+      setPoolKey(key);
       setKeyName(file.name);
+      setRegistrationStatus("checking");
+      if (!factory) throw new Error("The vault factory is unavailable.");
+      const { pool } = await factory.infrastructure();
+      const [registeredKey] = await provider.callContract({
+        contractAddress: pool,
+        entrypoint: "get_public_key",
+        calldata: [vault.address],
+      });
+      const onchainKey = BigInt(registeredKey ?? "0");
+      setRegistrationStatus(
+        onchainKey === 0n
+          ? "not-registered"
+          : onchainKey === poolPublicKey(key)
+            ? "registered"
+            : "different-key",
+      );
     } catch (cause) {
       setPoolKey(null);
       setKeyName("");
-      setError(cause instanceof Error ? cause.message : "Could not read the pool key.");
+      setRegistrationStatus("error");
+      setError(cause instanceof Error ? cause.message : "Could not read the pool key status.");
     }
   }
 
   async function register() {
-    if (!account || !address || !poolKey || !factory) return;
+    if (!account || !address || !poolKey || !factory || registrationStatus !== "not-registered") return;
     setBusy(true);
+    setOperation("register");
     setError(null);
     setResult(null);
     try {
@@ -187,16 +212,19 @@ function NavForm({ vault }: { vault: VaultSummary }) {
       const { transaction_hash } = await account.execute([call]);
       const receipt = await provider.waitForTransaction(transaction_hash);
       if (!receipt.isSuccess()) throw new Error("Pool registration transaction failed.");
+      setRegistrationStatus("registered");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not register the pool key.");
     } finally {
       setBusy(false);
+      setOperation(null);
     }
   }
 
   async function postNav() {
-    if (!account || !address || !poolKey) return;
+    if (!account || !address || !poolKey || registrationStatus !== "registered") return;
     setBusy(true);
+    setOperation("nav");
     setError(null);
     setResult(null);
     try {
@@ -237,6 +265,7 @@ function NavForm({ vault }: { vault: VaultSummary }) {
       setError(cause instanceof Error ? cause.message : "Could not post NAV.");
     } finally {
       setBusy(false);
+      setOperation(null);
     }
   }
 
@@ -258,13 +287,43 @@ function NavForm({ vault }: { vault: VaultSummary }) {
       />
       {keyName && <p className="text-muted text-xs">Loaded {keyName}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => void register()} disabled={!poolKey || !account || busy}>
-          Register pool key
+        <Button
+          onClick={() => void register()}
+          disabled={
+            !poolKey ||
+            !account ||
+            busy ||
+            registrationStatus === "checking" ||
+            registrationStatus === "registered" ||
+            registrationStatus === "different-key" ||
+            registrationStatus === "error"
+          }
+        >
+          {operation === "register" ? "Registering…" : "Register pool key"}
         </Button>
-        <Button onClick={() => void postNav()} disabled={!poolKey || !account || busy}>
-          Post NAV
+        <Button
+          onClick={() => void postNav()}
+          disabled={!poolKey || !account || busy || registrationStatus !== "registered"}
+        >
+          {operation === "nav" ? "Posting NAV…" : "Post NAV"}
         </Button>
       </div>
+      {registrationStatus === "checking" && <Notice>Checking whether this pool key is registered…</Notice>}
+      {registrationStatus === "registered" && (
+        <Notice tone="success">Pool key is registered for this vault.</Notice>
+      )}
+      {registrationStatus === "not-registered" && (
+        <Notice tone="warning">This pool key is not registered yet. Register it before posting NAV.</Notice>
+      )}
+      {registrationStatus === "different-key" && (
+        <Notice tone="error">
+          This vault is already registered with a different pool key. Upload the original key file; it cannot
+          be replaced.
+        </Notice>
+      )}
+      {registrationStatus === "error" && (
+        <Notice tone="error">Could not check the pool-key registration status.</Notice>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
       {result && (
         <Notice tone="success">

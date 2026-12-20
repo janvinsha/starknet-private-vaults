@@ -57,7 +57,17 @@ export function WalletProvider({ provider, children }: { provider: ProviderInter
     const store = createStore();
     const publish = (found: readonly unknown[]) => setWallets(found as readonly StarknetWallet[]);
     publish(store.getWallets());
-    return store.subscribe(publish);
+    const unsubscribe = store.subscribe(publish);
+    const refresh = () => store._refreshInjectedWallets();
+    window.addEventListener("load", refresh);
+    const refreshTimer = window.setInterval(refresh, 500);
+    const stopTimer = window.setTimeout(() => window.clearInterval(refreshTimer), 5_000);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("load", refresh);
+      window.clearInterval(refreshTimer);
+      window.clearTimeout(stopTimer);
+    };
   }, []);
 
   const attach = useCallback((next: WalletAccountV6) => {
