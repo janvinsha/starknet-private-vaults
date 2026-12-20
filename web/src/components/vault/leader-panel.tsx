@@ -97,17 +97,19 @@ function StakeForm({ vault }: { vault: VaultSummary }) {
         of all shares. The vault&apos;s terms ask for {formatBps(vault.guards.minLeaderStakeBps)}
         {short ? ", so add more to meet them." : "."}
       </p>
-      <AmountInput
-        id="leader-stake"
-        label={`Add stake in ${asset.symbol}`}
-        unit={asset.symbol}
-        value={text}
-        onChange={setText}
-        onMax={address ? () => setText(toInputValue(balance, asset.decimals)) : undefined}
-        disabled={tx.busy}
-      />
+      <div className="max-w-sm">
+        <AmountInput
+          id="leader-stake"
+          label={`Add stake in ${asset.symbol}`}
+          unit={asset.symbol}
+          value={text}
+          onChange={setText}
+          onMax={address ? () => setText(toInputValue(balance, asset.decimals)) : undefined}
+          disabled={tx.busy}
+        />
+      </div>
       {problem && <p className="text-ink-2 text-[13px]">{problem}</p>}
-      <Button className="w-full" onClick={submit} disabled={!canSubmit}>
+      <Button onClick={submit} disabled={!canSubmit}>
         Lock stake
       </Button>
       <TransactionStatus state={tx.state} successText="Stake locked. Followers see it on the vault page." />
@@ -281,7 +283,7 @@ function NavForm({ vault }: { vault: VaultSummary }) {
         type="file"
         accept="application/json,.json"
         disabled={busy}
-        className="text-ink-2 w-full rounded-xl border border-ink/15 bg-paper px-3 py-2 text-sm transition-colors hover:border-ink/25 disabled:cursor-not-allowed"
+        className="text-ink-2 w-fit max-w-full rounded-xl border border-ink/15 bg-paper px-3 py-2 text-sm transition-colors hover:border-ink/25 disabled:cursor-not-allowed"
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) void readKey(file);
