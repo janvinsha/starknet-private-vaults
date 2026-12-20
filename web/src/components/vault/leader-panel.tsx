@@ -274,12 +274,14 @@ function NavForm({ vault }: { vault: VaultSummary }) {
       <h3 className="text-ink text-[13px] font-medium">Demo NAV</h3>
       <p className="text-ink-2 text-[13px]">
         Upload the pool-key file downloaded when this vault was created. Demo mode exposes this key to the
-        test pool and guardian; never reuse it for another vault.
+        test pool and guardian; never reuse it for another vault. Key registration is one-time; new NAV
+        checkpoints must be posted manually.
       </p>
       <input
         type="file"
         accept="application/json,.json"
         disabled={busy}
+        className="text-ink-2 w-full rounded-xl border border-ink/15 bg-paper px-3 py-2 text-sm transition-colors hover:border-ink/25 disabled:cursor-not-allowed"
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) void readKey(file);
@@ -287,20 +289,20 @@ function NavForm({ vault }: { vault: VaultSummary }) {
       />
       {keyName && <p className="text-muted text-xs">Loaded {keyName}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button
-          onClick={() => void register()}
-          disabled={
-            !poolKey ||
-            !account ||
-            busy ||
-            registrationStatus === "checking" ||
-            registrationStatus === "registered" ||
-            registrationStatus === "different-key" ||
-            registrationStatus === "error"
-          }
-        >
-          {operation === "register" ? "Registering…" : "Register pool key"}
-        </Button>
+        {registrationStatus !== "registered" && registrationStatus !== "different-key" && (
+          <Button
+            onClick={() => void register()}
+            disabled={
+              !poolKey ||
+              !account ||
+              busy ||
+              registrationStatus === "checking" ||
+              registrationStatus === "error"
+            }
+          >
+            {operation === "register" ? "Registering…" : "Register pool key"}
+          </Button>
+        )}
         <Button
           onClick={() => void postNav()}
           disabled={!poolKey || !account || busy || registrationStatus !== "registered"}
