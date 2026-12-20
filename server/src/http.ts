@@ -1,5 +1,12 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import { RequestError, type ApproveRequest, type GuardianHub, type NavRequest, type Proposal } from "./hub.js";
+import {
+  RequestError,
+  type ApproveRequest,
+  type AutoNavRequest,
+  type GuardianHub,
+  type NavRequest,
+  type Proposal,
+} from "./hub.js";
 import type { TradeProposal } from "./service.js";
 import type { NoteRef } from "./vaults.js";
 
@@ -15,6 +22,8 @@ const MAX_BODY = 32 * 1024;
  *   GET  /v1/nav-target/:vault  the epoch the next NAV is for
  *   POST /v1/approve          co-sign one pool transaction
  *   POST /v1/nav              DEMO: post the next NAV through the demo verifier
+ *   POST /v1/auto-nav         DEMO: the leader turns on automatic NAVs for a vault
+ *   GET  /v1/auto-nav         vaults with automatic NAVs on
  */
 export function createApi(hub: GuardianHub, publicInfo: Record<string, unknown>): Server {
   return createServer(async (req, res) => {
@@ -37,6 +46,9 @@ export function createApi(hub: GuardianHub, publicInfo: Record<string, unknown>)
         return send(200, await hub.approve(parseApprove(JSON.parse(await readBody(req)))));
       if (req.method === "POST" && url.pathname === "/v1/nav")
         return send(200, await hub.postNav(parseNav(JSON.parse(await readBody(req)))));
+      if (req.method === "POST" && url.pathname === "/v1/auto-nav")
+        return send(200, await hub.enableAutoNav(parseAutoNav(JSON.parse(await readBody(req)))));
+      if (req.method === "GET" && url.pathname === "/v1/auto-nav") return send(200, await hub.autoNavVaults());
       send(404, { error: "not found" });
     } catch (error) {
       if (error instanceof RequestError) return send(error.status, { error: error.message });
@@ -149,6 +161,15 @@ export function parseNav(body: Record<string, unknown>): NavRequest {
     poolKey: big(body.poolKey, "poolKey"),
     notes: notesOf(body.notes),
     holdingsSalt: big(body.holdingsSalt, "holdingsSalt"),
+  };
+}
+
+export function parseAutoNav(body: Record<string, unknown>): AutoNavRequest {
+  return {
+    vault: big(body.vault, "vault"),
+    expires: big(body.expires, "expires"),
+    leaderSignature: bigs(body.leaderSignature, "leaderSignature"),
+    poolKey: big(body.poolKey, "poolKey"),
   };
 }
 

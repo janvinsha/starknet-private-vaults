@@ -3,6 +3,7 @@
 //   node deploy.mjs <account>          deploy the v7 contracts next to the v6 ones
 //   node deploy.mjs <account> prices   refresh the test prices (they expire after 48 hours)
 //   node deploy.mjs <account> demo     run the whole demo flow against the hosted guardian
+//   node deploy.mjs <account> autonav  let the hosted guardian keep your vault's NAV fresh
 //
 // v7 adds two factories that name the guardian for every vault: one on Starknet's real STRK20
 // pool, and one on a test pool (DEMO) where trades and NAVs run end to end today. The test pool
@@ -338,6 +339,43 @@ async function deploy(provider, acct, me, s, C, v6) {
   console.log("\nPaste this output back in the chat.");
 }
 
+// ---- Automatic NAVs: the leader's one-time consent ----
+
+/**
+ * DEMO: signs, as the vault's leader, a 30-day consent for the hosted guardian to post this
+ * vault's NAVs, and sends it the vault's pool key (public on the test pool anyway). The guardian
+ * then posts a fresh NAV before the last one gets too old, and keeps the test prices fresh.
+ * VAULT and POOL_KEY pick another vault you lead; the default is the demo vault.
+ */
+async function autonav(provider, me, pk, s) {
+  const url = (process.env.GUARDIAN_URL || "https://starknet-private-vaults-production.up.railway.app").replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(url)) throw new Error("Set GUARDIAN_URL to the guardian's Railway address");
+  const vault = BigInt(process.env.VAULT || s.demo?.vault || 0);
+  const poolKey = BigInt(process.env.POOL_KEY || s.demo?.poolKey || 0);
+  if (vault === 0n || poolKey === 0n) throw new Error("No demo vault in progress.json; set VAULT and POOL_KEY");
+  const leader = BigInt((await read(provider, vault, "leader"))[0]);
+  if (leader !== BigInt(me)) throw new Error(`You don't lead ${hex(vault)}; its leader is ${hex(leader)}`);
+  const expires = BigInt((await chainNow(provider)) + 30 * 86400);
+  const message = poseidon([shortStringFelt("VF_AUTO_NAV"), vault]);
+  const sig = ec.starkCurve.sign(hex(approvalHash(CHAIN, BigInt(me), vault, message, expires)), pk);
+  const json = (v) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? hex(x) : x));
+  process.stdout.write(`Turning on automatic NAVs for ${hex(vault)}... `);
+  const res = await fetch(url + "/v1/auto-nav", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: json({ vault, expires, leaderSignature: [sig.r, sig.s], poolKey }),
+  });
+  const out = await res.json().catch(() => ({ error: `${res.status} ${res.statusText}` }));
+  if (!res.ok) throw new Error(`the guardian refused: ${out.error || res.status}`);
+  console.log("on until " + new Date(Number(BigInt(out.until)) * 1000).toISOString().slice(0, 10));
+  if (out.fresh?.error) throw new Error(`consent saved, but the first NAV failed: ${out.fresh.error}`);
+  console.log(out.fresh?.posted?.length ? `Fresh NAV posted for epoch ${out.fresh.posted.map((e) => BigInt(e)).join(", ")}.` : `NAV: ${out.fresh?.reason}.`);
+  const cp = await read(provider, vault, "latest_checkpoint");
+  const age = (await chainNow(provider)) - Number(BigInt(cp[1]));
+  console.log(`Latest NAV is ${Math.round(age / 60)} minutes old. Deposits are open while it's fresh.`);
+  console.log("Paste this output back in the chat.");
+}
+
 // ---- The demo flow, run against the hosted guardian ----
 
 async function demo(provider, acct, me, pk, s) {
@@ -561,8 +599,8 @@ async function main() {
     sncastKey = found.private_key;
     me = found.address;
   }
-  if (!me || !/^0x[0-9a-fA-F]{1,64}$/.test(me) || !["deploy", "prices", "demo"].includes(command)) {
-    console.log("Usage: node deploy.mjs <sncast account name | Sepolia account address> [prices | demo]");
+  if (!me || !/^0x[0-9a-fA-F]{1,64}$/.test(me) || !["deploy", "prices", "demo", "autonav"].includes(command)) {
+    console.log("Usage: node deploy.mjs <sncast account name | Sepolia account address> [prices | demo | autonav]");
     process.exit(1);
   }
   me = hex(BigInt(me));
@@ -590,6 +628,7 @@ async function main() {
     return;
   }
   if (command === "demo") return demo(provider, acct, me, pk, s);
+  if (command === "autonav") return autonav(provider, me, pk, s);
   return deploy(provider, acct, me, s, loadClasses(), v6);
 }
 

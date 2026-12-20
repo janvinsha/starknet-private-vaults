@@ -20,7 +20,14 @@ mkdir -p classes && npm run classes
 node deploy.mjs <account>                # deploy; needs ../vault-deploy-v6/progress.json (or V6_DIR)
 node deploy.mjs <account> prices         # refresh the test prices, which expire after 48 hours
 GUARDIAN_URL=https://<guardian> node deploy.mjs <account> demo
+node deploy.mjs <account> autonav        # let the guardian keep the vault's NAV fresh (30 days)
 ```
+
+`autonav` (DEMO) signs, as leader, a 30-day consent for the hosted guardian to post the vault's
+NAVs, and gives it the vault's pool key. The guardian checks every 10 minutes and posts a NAV once
+the last one is past half the vault's NAV age limit, finding the vault's notes in the test pool
+itself. It also keeps the test prices from going stale. `VAULT` and `POOL_KEY` pick another vault
+you lead. The guardian keeps the consent in `DATA_DIR`; if Railway wipes it, run `autonav` again.
 
 `demo` creates a vault on the demo factory with you as leader, stakes, deposits from a second
 wallet, shields into the test pool, posts a NAV, trades through a fresh shadow account,

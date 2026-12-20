@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { type Account } from "starknet";
 import { guardedCalls, hashActions, serializeActions, tradeActions, type Call, type ClientAction } from "./actions.js";
@@ -19,6 +20,12 @@ import type { ServerGuards } from "./types.js";
 import { ChainReader, type NoteRef, type VaultInfo } from "./vaults.js";
 
 const NAV_TAG = shortStringFelt("VF_NAV");
+const AUTO_NAV_TAG = shortStringFelt("VF_AUTO_NAV");
+
+/** Vaults whose leader turned on automatic NAVs: the pool key and how long the consent lasts. */
+export interface AutoNavState {
+  vaults: Record<string, { poolKey: bigint; until: bigint }>;
+}
 
 /** Pool actions a leader asks the guardian to co-sign. The guardian builds the actions itself. */
 export type Proposal =
@@ -59,10 +66,27 @@ export interface NavRequest {
   holdingsSalt: bigint;
 }
 
+export interface AutoNavRequest {
+  vault: bigint;
+  /** When the consent ends; the leader signs it. */
+  expires: bigint;
+  leaderSignature: bigint[];
+  poolKey: bigint;
+}
+
 export interface HubConfig {
   chainId: string;
   dataDir: string;
   maxApprovalLife: bigint;
+  /** Longest a leader's automatic NAV consent may last. */
+  maxAutoNavLife: bigint;
+  /**
+   * DEMO: the test price feed (a stand-in for Pragma that anyone may update) and its pairs. The
+   * guardian keeps these prices from going stale for vaults that use it, as `prices` in the deploy
+   * script does by hand. Zero turns this off.
+   */
+  testPragma?: bigint;
+  testPricePairs?: bigint[];
   guards: ServerGuards;
 }
 
@@ -152,52 +176,164 @@ export class GuardianHub {
     if ((await this.chain.publicKey(info.pool, info.vault)) !== derivePublicKey(req.poolKey))
       throw new RequestError("not the vault's pool key");
 
-    return this.serial(async () => {
-      const txs: Record<string, string> = {};
-      if (target.needsSnapshot) txs.snapshot = await this.send([call(info.vault, "snapshot", [])]);
-      const snap = await this.chain.call(info.vault, "latest_snapshot");
-      if (snap[0] !== req.epoch) throw new RequestError("snapshot epoch moved");
-      const block = Number(snap[2]);
-      const tokens = await this.chain.snapshotTokens(info.vault, req.epoch, block);
-      if (tokensHash(tokens) !== snap[5]) throw new RequestError("could not rebuild the snapshot");
-
-      const pub = derivePublicKey(req.poolKey);
-      const ck = channelKey(info.vault, req.poolKey, info.vault, pub);
-      const notes = req.notes.map((n) => {
-        const tokenIndex = tokens.findIndex((t) => t.token === n.token);
-        if (tokenIndex < 0) throw new RequestError("note token not tracked");
-        return { sender: info.vault, channelKey: ck, tokenIndex, index: n.index, amount: 0n };
-      });
-      const input: NavReportInput = {
-        vault: info.vault,
-        ownerPrivateKey: req.poolKey,
-        tokens,
-        notes,
-        holdingsSalt: req.holdingsSalt,
-      };
-      let calldata: bigint[];
-      try {
-        calldata = serializeNavReportInput(input).map(BigInt);
-      } catch (e) {
-        throw new RequestError((e as Error).message);
-      }
-      // The reporter reads the pool at the snapshot's block, as the proof will.
-      const raw = await this.chain
-        .call(info.navReporter, "compute_nav", calldata, block)
-        .catch(() => this.chain.call(info.navReporter, "compute_nav", calldata));
-      const output = raw.slice(1);
-      if (output.length !== 7 || output[0] !== info.vault || output[1] !== req.epoch)
-        throw new RequestError("reporter returned an unexpected output");
-      const report = [req.epoch, output[3]!, output[4]!, output[5]!];
-      txs.submitNav = await this.send([call(info.vault, "submit_nav", report)]);
-      return {
-        epoch: req.epoch,
-        nav: output[3]! + (output[4]! << 128n),
-        holdingsCommitment: output[5]!,
-        transactions: txs,
-      };
-    });
+    return this.serial(() =>
+      this.proveNav(info, req.epoch, target.needsSnapshot, req.poolKey, req.notes, req.holdingsSalt),
+    );
   }
+
+  /**
+   * DEMO: the leader's one-time consent for automatic NAVs. The leader signs the vault and an
+   * expiry; until then the guardian keeps the pool key and posts a fresh NAV before the last one
+   * gets too old, finding the vault's notes in the pool itself.
+   */
+  async enableAutoNav(req: AutoNavRequest) {
+    const info = await this.chain.vault(req.vault);
+    const now = BigInt(await this.chain.now());
+    if (req.expires <= now || req.expires > now + this.config.maxAutoNavLife)
+      throw new RequestError("consent expiry out of range");
+    await this.assertLeader(info, autoNavMessage(info.vault), req.expires, req.leaderSignature);
+    if ((await this.chain.publicKey(info.pool, info.vault)) !== derivePublicKey(req.poolKey))
+      throw new RequestError("not the vault's pool key");
+    const store = this.autoNavStore();
+    const state = await store.load();
+    state.vaults["0x" + info.vault.toString(16)] = { poolKey: req.poolKey, until: req.expires };
+    await store.save(state);
+    const fresh = await this.keepFresh(info.vault).catch((e: Error) => ({ error: e.message }));
+    return { vault: info.vault, until: req.expires, fresh };
+  }
+
+  /** Vaults with automatic NAVs on, and until when. */
+  async autoNavVaults() {
+    const state = await this.autoNavStore().load();
+    return Object.entries(state.vaults).map(([vault, v]) => ({ vault, until: v.until }));
+  }
+
+  /**
+   * Posts a NAV for a vault with automatic NAVs on once its latest NAV is past half its allowed
+   * age, or when it has none. Safe to call as often as you like.
+   */
+  async keepFresh(vault: bigint): Promise<{ posted: bigint[]; reason: string }> {
+    const entry = (await this.autoNavStore().load()).vaults["0x" + vault.toString(16)];
+    if (!entry) return { posted: [], reason: "automatic NAVs are off" };
+    const info = await this.chain.vault(vault);
+    await this.refreshTestPrices(info);
+    const posted: bigint[] = [];
+    // At most two rounds: an old unproven snapshot first, then a fresh one.
+    for (let round = 0; round < 2; round++) {
+      const now = BigInt(await this.chain.now());
+      if (now >= entry.until) return { posted, reason: "the leader's consent has ended" };
+      const [count] = await this.chain.call(vault, "checkpoint_count");
+      if (count! > 0n) {
+        const provenAt = (await this.chain.call(vault, "latest_checkpoint"))[1]!;
+        if (now < provenAt + info.guards.maxNavAge / 2n) return { posted, reason: "NAV is fresh" };
+      }
+      const target = await navTarget(this.chain, vault);
+      if (target.needsSnapshot) {
+        const snap = await this.chain.call(vault, "latest_snapshot");
+        if (snap[0] !== 0n && now < snap[1]! + info.guards.minEpochInterval)
+          return { posted, reason: "too soon for a new snapshot" };
+      }
+      const salt = BigInt("0x" + randomBytes(31).toString("hex"));
+      const res = await this.serial(() =>
+        this.proveNav(info, target.epoch, target.needsSnapshot, entry.poolKey, null, salt),
+      );
+      posted.push(res.epoch);
+    }
+    return { posted, reason: "posted" };
+  }
+
+  /** Checks every vault with automatic NAVs on; one failing never stops the others. */
+  async keepAllFresh() {
+    for (const { vault } of await this.autoNavVaults()) {
+      try {
+        const r = await this.keepFresh(BigInt(vault));
+        if (r.posted.length) console.log(`auto NAV ${vault}: posted epoch ${r.posted.join(", ")}`);
+      } catch (e) {
+        console.error(`auto NAV ${vault} failed: ${(e as Error).message}`);
+      }
+    }
+  }
+
+  /** DEMO: re-posts the test feed's prices with a fresh time once they are half way to stale. */
+  private async refreshTestPrices(info: VaultInfo) {
+    const pragma = this.config.testPragma ?? 0n;
+    if (pragma === 0n) return;
+    const [feed, maxStaleness] = await this.chain.call(info.vault, "oracle");
+    if (feed !== pragma) return;
+    const now = BigInt(await this.chain.now());
+    const calls: ReturnType<typeof call>[] = [];
+    for (const pair of this.config.testPricePairs ?? []) {
+      const [price, decimals, updated, sources] = await this.chain.call(pragma, "get_data_median", [0n, pair]);
+      if (price === 0n || now < updated! + maxStaleness! / 2n) continue;
+      calls.push(call(pragma, "set_response", [pair, price!, decimals!, now, sources!, 1n]));
+    }
+    if (calls.length) {
+      await this.serial(() => this.send(calls));
+      console.log(`refreshed ${calls.length} test prices`);
+    }
+  }
+
+  private autoNavStore() {
+    return new JsonStore<AutoNavState>(join(this.config.dataDir, "auto-nav.json"), { vaults: {} });
+  }
+
+  /**
+   * Snapshot if needed, compute the NAV with the reporter, and submit it. With `noteList` null the
+   * guardian finds the vault's unspent notes in the pool at the snapshot's block.
+   */
+  private async proveNav(
+    info: VaultInfo,
+    epoch: bigint,
+    needsSnapshot: boolean,
+    poolKey: bigint,
+    noteList: NoteRef[] | null,
+    holdingsSalt: bigint,
+  ) {
+    const txs: Record<string, string> = {};
+    if (needsSnapshot) txs.snapshot = await this.send([call(info.vault, "snapshot", [])]);
+    const snap = await this.chain.call(info.vault, "latest_snapshot");
+    if (snap[0] !== epoch) throw new RequestError("snapshot epoch moved");
+    const block = Number(snap[2]);
+    const tokens = await this.chain.snapshotTokens(info.vault, epoch, block);
+    if (tokensHash(tokens) !== snap[5]) throw new RequestError("could not rebuild the snapshot");
+
+    const pub = derivePublicKey(poolKey);
+    const ck = channelKey(info.vault, poolKey, info.vault, pub);
+    const refs = noteList ?? (await this.chain.unspentNotes(info, poolKey, tokens.map((t) => t.token), block));
+    const notes = refs.map((n) => {
+      const tokenIndex = tokens.findIndex((t) => t.token === n.token);
+      if (tokenIndex < 0) throw new RequestError("note token not tracked");
+      return { sender: info.vault, channelKey: ck, tokenIndex, index: n.index, amount: 0n };
+    });
+    const input: NavReportInput = {
+      vault: info.vault,
+      ownerPrivateKey: poolKey,
+      tokens,
+      notes,
+      holdingsSalt,
+    };
+    let calldata: bigint[];
+    try {
+      calldata = serializeNavReportInput(input).map(BigInt);
+    } catch (e) {
+      throw new RequestError((e as Error).message);
+    }
+    // The reporter reads the pool at the snapshot's block, as the proof will.
+    const raw = await this.chain
+      .call(info.navReporter, "compute_nav", calldata, block)
+      .catch(() => this.chain.call(info.navReporter, "compute_nav", calldata));
+    const output = raw.slice(1);
+    if (output.length !== 7 || output[0] !== info.vault || output[1] !== epoch)
+      throw new RequestError("reporter returned an unexpected output");
+    const report = [epoch, output[3]!, output[4]!, output[5]!];
+    txs.submitNav = await this.send([call(info.vault, "submit_nav", report)]);
+    return {
+      epoch,
+      nav: output[3]! + (output[4]! << 128n),
+      holdingsCommitment: output[5]!,
+      transactions: txs,
+    };
+}
 
   private build(info: VaultInfo, pub: bigint, req: ApproveRequest): ClientAction[] {
     const p = req.proposal;
@@ -286,6 +422,9 @@ export class GuardianHub {
 
 /** What the leader signs to ask for the NAV of `epoch`. */
 export const navMessage = (vault: bigint, epoch: bigint) => poseidon([NAV_TAG, vault, epoch]);
+
+/** What the leader signs to turn on automatic NAVs for a vault. */
+export const autoNavMessage = (vault: bigint) => poseidon([AUTO_NAV_TAG, vault]);
 
 export async function navTarget(chain: ChainReader, vault: bigint) {
   const snap = await chain.call(vault, "latest_snapshot");

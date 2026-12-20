@@ -14,6 +14,11 @@ import type { OnchainGuards, VaultState } from "./types.js";
 export const VALIDATED = 0x56414c4944n;
 
 /** A note on the vault's own channel, as the leader lists it. */
+/** How far `unspentNotes` looks on one token before giving up. */
+const MAX_NOTES_PER_TOKEN = 256;
+/** Empty indexes in a row that end the walk, so a skipped index never hides later notes. */
+const MAX_INDEX_GAP = 16;
+
 export interface NoteRef {
   token: bigint;
   index: number;
@@ -130,6 +135,31 @@ export class ChainReader {
         nullifier(ck, note.token, note.index, poolKey),
       ]);
       out.push({ note, amount: spent === 1n ? 0n : decodeNoteAmount(packed, ck, note.token, note.index) });
+    }
+    return out;
+  }
+
+  /**
+   * DEMO: every unspent note the vault holds on its own channel, for the given tokens, read from
+   * the pool at `block`. The leader numbers each token's notes 0, 1, 2, ... so this walks the
+   * indexes until it meets a run of empty ones.
+   */
+  async unspentNotes(info: VaultInfo, poolKey: bigint, tokens: bigint[], block?: number): Promise<NoteRef[]> {
+    const pub = derivePublicKey(poolKey);
+    const ck = channelKey(info.vault, poolKey, info.vault, pub);
+    const out: NoteRef[] = [];
+    for (const token of tokens) {
+      let empty = 0;
+      for (let index = 0; index < MAX_NOTES_PER_TOKEN && empty < MAX_INDEX_GAP; index++) {
+        const [packed] = await this.call(info.pool, "get_note", [noteId(ck, token, index)], block);
+        if (!packed) {
+          empty++;
+          continue;
+        }
+        empty = 0;
+        const [spent] = await this.call(info.pool, "nullifier_exists", [nullifier(ck, token, index, poolKey)], block);
+        if (spent !== 1n) out.push({ token, index });
+      }
     }
     return out;
   }
