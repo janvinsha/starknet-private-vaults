@@ -11,7 +11,7 @@ describe("factoryAddressFor", () => {
 
   it("matches the Sepolia factory in deployments/sepolia.json", () => {
     expect(factoryAddressFor("sepolia")).toBe(
-      "0x5af389f79a531044de172a68b7908f40cd08632e3dd5524282c36aea99a0050",
+      "0x61188a269b105c9a7cf7483f806629f1cad476f41e519feab8313496df990a3",
     );
   });
 

@@ -13,6 +13,8 @@ export type AppConfig = {
   network: NetworkName;
   chainId: constants.StarknetChainId;
   rpcUrl: string;
+  /** Guardian API used by the Sepolia demo. */
+  guardianUrl: string | null;
   /** The factory every vault is created from. Null until one is deployed on this network. */
   factoryAddress: string | null;
   /** Shows a button that mints test units of the base asset. Only for mock tokens on testnet. */
@@ -31,6 +33,7 @@ export function readConfig(
     NEXT_PUBLIC_STARKNET_RPC_URL: process.env.NEXT_PUBLIC_STARKNET_RPC_URL,
     NEXT_PUBLIC_TEST_FAUCET: process.env.NEXT_PUBLIC_TEST_FAUCET,
     NEXT_PUBLIC_VAULT_FACTORY_ADDRESS: process.env.NEXT_PUBLIC_VAULT_FACTORY_ADDRESS,
+    NEXT_PUBLIC_GUARDIAN_URL: process.env.NEXT_PUBLIC_GUARDIAN_URL,
   },
 ): ConfigResult {
   const problems: string[] = [];
@@ -57,6 +60,15 @@ export function readConfig(
   }
 
   const testFaucet = env.NEXT_PUBLIC_TEST_FAUCET?.trim().toLowerCase() === "true";
+  const guardianText = env.NEXT_PUBLIC_GUARDIAN_URL?.trim();
+  let guardianUrl: string | null = null;
+  if (guardianText) {
+    if (!/^https?:\/\//.test(guardianText)) {
+      problems.push("NEXT_PUBLIC_GUARDIAN_URL must be an http(s) URL.");
+    } else {
+      guardianUrl = guardianText.replace(/\/$/, "");
+    }
+  }
   if (testFaucet && network === "mainnet") {
     problems.push("NEXT_PUBLIC_TEST_FAUCET only works on sepolia.");
   }
@@ -69,6 +81,7 @@ export function readConfig(
       network: name,
       chainId: CHAIN_IDS[name],
       rpcUrl,
+      guardianUrl,
       factoryAddress: factoryAddress ?? factoryAddressFor(name),
       testFaucet,
     },
