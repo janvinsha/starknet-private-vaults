@@ -1,0 +1,24 @@
+{
+  "name": "private-vaults-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Guardian service for Veilfund private vaults: checks each trade against the vault guards, co-signs the pool actions, and builds viewing-key disclosures and depositor statements.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "starknet": "^11.14.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.9"
+  }
+}

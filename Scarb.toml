@@ -19,6 +19,8 @@ openzeppelin_utils = "2.2.0"
 snforge_std = "0.65.0"
 assert_macros = "2.22.0"
 
+[lib]
+
 [[target.starknet-contract]]
 sierra = true
 

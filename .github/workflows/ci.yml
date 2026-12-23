@@ -23,6 +23,24 @@ jobs:
       - name: Test
         run: snforge test
 
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+
   web:
     runs-on: ubuntu-latest
     defaults:
@@ -48,4 +66,4 @@ jobs:
         run: npm run build
         env:
           NEXT_PUBLIC_STARKNET_RPC_URL: https://rpc.example.invalid
-          NEXT_PUBLIC_VAULT_ADDRESS: "0x1"
+          NEXT_PUBLIC_VAULT_FACTORY_ADDRESS: "0x1"

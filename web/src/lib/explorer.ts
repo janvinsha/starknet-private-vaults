@@ -12,3 +12,7 @@ export function txUrl(network: NetworkName, hash: string): string {
 export function contractUrl(network: NetworkName, address: string): string {
   return `${VOYAGER[network]}/contract/${address}`;
 }
+
+export function blockUrl(network: NetworkName, block: bigint): string {
+  return `${VOYAGER[network]}/block/${block}`;
+}

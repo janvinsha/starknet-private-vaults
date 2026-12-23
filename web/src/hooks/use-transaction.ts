@@ -23,11 +23,12 @@ export function useTransaction() {
   const queryClient = useQueryClient();
   const [state, setState] = useState<TransactionState>({ status: "idle" });
 
+  /** Resolves to the transaction hash once it succeeds, or null if it was refused or failed. */
   const send = useCallback(
-    async (calls: Call[]): Promise<boolean> => {
+    async (calls: Call[]): Promise<string | null> => {
       if (!account) {
         setState({ status: "error", message: "Connect a wallet first." });
-        return false;
+        return null;
       }
       setState({ status: "signing" });
       let hash: string | undefined;
@@ -43,10 +44,10 @@ export function useTransaction() {
           );
         }
         setState({ status: "success", hash });
-        return true;
+        return hash;
       } catch (cause) {
         setState({ status: "error", message: describeError(cause), hash });
-        return false;
+        return null;
       } finally {
         await queryClient.invalidateQueries({ queryKey: vaultKeys.all });
       }

@@ -1,3 +1,9 @@
 target/
 .snfoundry_cache/
-deployments/*.local.json
+scripts/deploy/node_modules
+scripts/deploy/classes
+scripts/deploy/progress.json
+scripts/deploy/pool-key.json
+scripts/deploy/guardian.env
+scripts/deploy/dist
+scripts/deploy/deployments-v7.json

@@ -1,9 +1,59 @@
 {
   "network": "sepolia",
-  "vault": "0x00a782623486791446e9a1993a0199b5159c1a9ecfa9ed85cd1f47d98f407958",
-  "usdc": "0x053edf9b72067471470b0b926aa542ad5f7a5bee9529f2550f1896b93554295c",
-  "weth": "0x050ae89292fbce0d66065550c567f8f04cc7793b489bb6558d4878e129dd924c",
-  "strk": "0x01a213251a561980f8552638e70fa73111dc6b564396d7e301b62883c8af7552",
-  "price_oracle": "0x02965b111a17a0895893fbcb7a3a9cd43f77367aca7f6e8e63649f869a0004be",
-  "swap_adapter": "0x02b9b89abbf9443d382e29eef523b5389f235d5d1ab1155e12cac9c480f2c03d"
+  "deployedAt": "2026-12-17",
+  "bundle": "vault-deploy-v6",
+  "starkware": {
+    "pool": "0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91",
+    "anonymizer": "0x010a2285310c107c731d997afc147afb7495daff6397c2d242133d9fe8d9b147"
+  },
+  "veilfund": {
+    "factory": "0x5af389f79a531044de172a68b7908f40cd08632e3dd5524282c36aea99a0050",
+    "tradeGuard": "0x6a1df118754d005c7f5e705fcb9d4f0527be4c5e999c8f6b8ab3fd203973364",
+    "navReporter": "0x616ac25b77a131c479e8c24d5686b47c79651e47fb65b1faa8d5d34065028eb"
+  },
+  "testStandIns": {
+    "usdc": "0x624d9cd9ec8652a4dbc2486f1f392c14192eefeef0a857ce702d62c7415a133",
+    "weth": "0xa039f22da5d094e997aa77408fec7c39775de77e5340bcc3dfcd44c0b85d95",
+    "strk": "0x4bad2a564c24662c9c5c01a5b54315bde747557e5257ed80942ea8cc53059cc",
+    "pragma": "0x6ac60d4321f88a1c1a58b6d7ad82fe2368b1d9a0459ac8eada0a81bce1f3be6",
+    "dex": "0x19344cd4f954f40d5b75550136b890671b871df5c76677ed9f5539230231eff"
+  },
+  "demoVault": {
+    "name": "Veilfund demo: ETH and STRK",
+    "vault": "0x396cf4bdeea0a0b648674f8de0756758ec78b68d0765d251160d9fc08278eed",
+    "guardian": "0x14ba7e2a24cf141d9d70bd376c2dda8f336b1c353dc03b474a2e60a3dfc450b"
+  },
+  "transactions": {
+    "deploy": "0x4bec279bf2228751cd312c79edd8958f3606b201b613d95270b1798e9fa33e8",
+    "createVault": "0x338db7e18c49e1b5d917557452b8457573301dd042c14c73512bd6ab3af45fa",
+    "leaderStake": "0x627b833a9ce2dd07fb9429954919b05bb860ea914d3bc356177c8f62ba7e5e9",
+    "deposit": "0x1b90a8149732fafce31a404d028725ef9d0983e719ba26bafc224bbd436d853",
+    "snapshot": "0x7c4fe2fddf811b7b149363d1c053276accfbdb9b760a2085dfdc3da39db4e21"
+  },
+  "v7": {
+    "bundle": "vault-deploy-v7",
+    "branch": "v7-demo",
+    "deployedAt": "2026-12-18",
+    "demoFactory": "0x61188a269b105c9a7cf7483f806629f1cad476f41e519feab8313496df990a3",
+    "note": "Demo factory: test privacy pool and demo NAV verifier (labelled demo). The real-pool factory and the stand-ins are in deployments-v7.json from the deploy run.",
+    "guardian": "0x14ba7e2a24cf141d9d70bd376c2dda8f336b1c353dc03b474a2e60a3dfc450b",
+    "transactions": {
+      "deploy": "0x211a1e5fc4c169422d38c0a3789d5fb2fddcd6a21606f774b4fc90bcd0205ec",
+      "createVault": "0x11df457d5dca9e45729c47dbba50f1b9c04ef69618293971952d03432e37daa",
+      "shield": "0x378927cc1bd0a4a599ed5a494cfdda7ea1c2445ce7916352e9335157fbee1da",
+      "nav1": "0x4e109095f9d001348be565b06ecc04ff70c8528f92fdaccef8e408470746f3b",
+      "trade": "0x7c9d0f7462072c63b19660bc35c0dc9689b42d932482a3dc976d3c3c43e4963",
+      "unshield": "0x1606908c9570c2e497dda3a40b2acfbef53229a4c20c45017e1bc9f20c957b0",
+      "requestWithdrawal": "0x2bb0fab7652c96395ebe9b0f12a238660eaf224eab0e5504590eee382442c9c",
+      "nav2": "0x27300c0dd71a83c66fe1c9cf05d5747817b305dbfbdedcfacc0080acfbaedc5",
+      "selfServePayout": "0x2d9f9b2996c869d93cd7ce6ff42567d3da4e0a0ebc4abf42cdb0e8e049493dd"
+    },
+    "guardianService": "https://starknet-private-vaults-production.up.railway.app",
+    "demoVault": {
+      "name": "Veilfund demo: test pool",
+      "vault": "0x7ed35de21f7c0c57a01a3b0d39eef9a13eeb2af1d02361a8d45a90c02ddc2d8",
+      "shadowAccount": "0x549e445e1af79ae21271aa2a41fe572581662ce2678f1ab16b04cb17d963e8"
+    },
+    "demoRun": "Passed end to end on 2026-12-18 with the Railway guardian: 2 NAVs, a private trade from a fresh shadow account, and a self-serve payout of 198.1487 tUSDC."
+  }
 }

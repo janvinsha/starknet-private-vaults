@@ -1,7 +1,12 @@
-mod test_admin;
-mod test_deposit;
-mod test_fees;
+mod test_approval;
+mod test_demo_nav;
+mod test_factory;
 mod test_math;
-mod test_redeem;
+mod test_nav_reporter;
+mod test_policy;
+mod test_prices;
+mod test_private_vault;
+mod test_strk20_vectors;
+mod test_trade_guard;
 mod test_trading;
 mod utils;
