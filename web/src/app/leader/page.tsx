@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useApp, VaultScope } from "@/components/providers";
 import { PageTitle } from "@/components/page-title";
 import { buttonPrimary, Card, Notice } from "@/components/ui";
+import { LeadGuide } from "@/components/vault/lead-guide";
 import { LeaderPanel } from "@/components/vault/leader-panel";
 import { VaultGate } from "@/components/vault/vault-gate";
 import { VaultTitle } from "@/components/vault/vault-stats";
@@ -26,8 +27,11 @@ export default function LeadPage() {
           </Link>
         }
       >
-        Any wallet can open a vault and lead it. Lock your own stake and keep an eye on withdrawals.
+        Any wallet can open a vault and lead it. Lock your own stake, keep the NAV fresh and keep an eye on
+        withdrawals.
       </PageTitle>
+
+      <LeadGuide open={!address || led.data?.length === 0} />
 
       {!address ? (
         <Notice>Connect your wallet to see the vaults you lead.</Notice>

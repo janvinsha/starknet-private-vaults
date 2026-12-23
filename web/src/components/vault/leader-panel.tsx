@@ -305,7 +305,7 @@ function NavForm({ vault }: { vault: VaultSummary }) {
 
   return (
     <section className="border-ink/10 space-y-3 border-t pt-5">
-      <h3 className="text-ink text-[13px] font-medium">Demo NAV</h3>
+      <h3 className="text-ink text-[13px] font-medium">Pool key and NAV</h3>
       <p className="text-ink-2 text-[13px]">
         Upload the pool-key file downloaded when this vault was created. Demo mode exposes this key to the
         test pool and guardian; never reuse it for another vault. Key registration is one-time. Post each NAV
@@ -528,7 +528,12 @@ function PastDisclosure({ vault, guardianUrl }: { vault: VaultSummary; guardianU
       });
       downloadDisclosure(d);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not get the disclosure.");
+      const message = cause instanceof Error ? cause.message : "";
+      setError(
+        message.includes("no saved disclosure")
+          ? `The guardian has no disclosure for epoch ${chosen}. It was posted before the guardian kept disclosures, or the guardian's storage was reset. Post a new NAV, then get the disclosure for that epoch.`
+          : message || "Could not get the disclosure.",
+      );
     } finally {
       setBusy(false);
     }
