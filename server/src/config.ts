@@ -38,11 +38,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     chainId: env.CHAIN_ID ?? "SN_SEPOLIA",
     factory: BigInt(need("FACTORY_ADDRESS")),
     port: Number(env.PORT ?? 8787),
-    dataDir: env.DATA_DIR ?? "data",
+    // On Railway, a volume attached to the service keeps the consents and disclosures through redeploys.
+    dataDir: env.DATA_DIR ?? env.RAILWAY_VOLUME_MOUNT_PATH ?? "data",
     guardianAddress: BigInt(need("GUARDIAN_ADDRESS")),
     guardianPrivateKey: BigInt(need("GUARDIAN_PRIVATE_KEY")),
     maxApprovalLife: BigInt(env.MAX_APPROVAL_LIFE_SECONDS ?? 600),
-    maxAutoNavLife: BigInt(env.AUTO_NAV_MAX_LIFE_SECONDS ?? 30 * 86_400),
+    // A leader may consent to automatic NAVs for up to a year.
+    maxAutoNavLife: BigInt(env.AUTO_NAV_MAX_LIFE_SECONDS ?? 366 * 86_400),
     autoNavCheckSeconds: Number(env.AUTO_NAV_CHECK_SECONDS ?? 600),
     // The v6 test feed the v7 demo factory's vaults read; TEST_PRAGMA=0 turns refreshing off.
     testPragma: BigInt(env.TEST_PRAGMA ?? "0x6ac60d4321f88a1c1a58b6d7ad82fe2368b1d9a0459ac8eada0a81bce1f3be6"),

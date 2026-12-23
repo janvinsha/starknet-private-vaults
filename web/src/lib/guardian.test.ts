@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { holdingsCommitment, parseDisclosure, verifyDisclosure } from "./guardian";
+import { autoNavMessage, holdingsCommitment, parseDisclosure, verifyDisclosure } from "./guardian";
 
 // Computed with the guardian's own `holdingsCommitment` and `holdingsSaltFor`, so the browser
 // check and the guardian agree on what a NAV commits to.
@@ -36,5 +36,12 @@ describe("holdings disclosure", () => {
     expect(() =>
       parseDisclosure(JSON.stringify({ vault: "0x1", epoch: "1", salt: "0x1", holdings: [] })),
     ).toThrow("no holdings");
+  });
+});
+
+describe("automatic NAV consent", () => {
+  it("signs the same message the guardian checks", () => {
+    // From the guardian's own autoNavMessage for vault 0xa017.
+    expect(autoNavMessage(0xa017n)).toBe(0x18e40c14c7ac2276cef30ecb8b37f9bd48ceb432a43e5c88f0b984666a78794n);
   });
 });

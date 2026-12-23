@@ -177,13 +177,13 @@ npm ci
 npm run dev
 ```
 
-| Page             | What it does                                                                    |
-| ---------------- | ------------------------------------------------------------------------------- |
-| `/vaults`        | Explorer: every vault, sorted by proven return, drawdown, size, stake or fees   |
-| `/vaults/[addr]` | Proven stats and NAV history, check a disclosure, deposit, withdraw, statement  |
-| `/create`        | Open a vault: tokens, guardian, a pool key made in the browser, fees and limits |
-| `/leader`        | Your vaults: lock stake, register the pool key, post NAVs, download disclosures |
-| `/statements`    | Rebuild any depositor's statement from the proven record                        |
+| Page             | What it does                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `/vaults`        | Explorer: every vault, sorted by proven return, drawdown, size, stake or fees      |
+| `/vaults/[addr]` | Proven stats and NAV history, check a disclosure, deposit, withdraw, statement     |
+| `/create`        | Open a vault: tokens, guardian, a pool key made in the browser, fees and limits    |
+| `/leader`        | Your vaults: lock stake, register the pool key, post or automate NAVs, disclosures |
+| `/statements`    | Rebuild any depositor's statement from the proven record                           |
 
 The app shows only what works end to end today. On the demo factory a leader creates a vault,
 locks stake, registers the vault's pool key and posts NAVs from the browser, and depositors deposit
@@ -209,12 +209,15 @@ self-hosted: the guardian runs the virtual-OS prover on its own machine (it need
 memory) and sends `submit_nav` with the proof attached. This path is not tested yet; the contract
 side is tested with proof facts set by the test framework.
 
-**Automatic NAVs (demo factory).** The leader signs a one-time consent (`node deploy.mjs
-<account> autonav`, 30 days by default) that hands the guardian the vault's pool key. The guardian
+**Automatic NAVs (demo factory).** On the Lead page the leader picks how long (30 days up to one
+year) and presses Turn on automatic NAVs, signing a one-time consent that hands the guardian the
+vault's pool key (`node deploy.mjs <account> autonav` does the same from a terminal). The guardian
 then checks every 10 minutes and posts a NAV through the demo verifier once the last one is past
 half the vault's NAV age limit, so deposits never wait on a stale NAV. It finds the vault's unspent
 notes in the test pool itself and keeps the test prices fresh. With the real prover the same
-schedule sends a STARK-proven NAV instead (milestone 1).
+schedule sends a STARK-proven NAV instead (milestone 1). The guardian keeps consents and
+disclosures in its data folder; on Railway, attach a volume to the service and the guardian uses
+it, so they survive redeploys.
 
 **What a NAV counts (demo factory).** Every NAV the guardian posts, by the app's Post NAV button or
 automatically, counts the vault's public balances and every unspent note it holds in the test

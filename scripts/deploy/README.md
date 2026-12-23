@@ -27,7 +27,9 @@ node deploy.mjs <account> autonav        # let the guardian keep the vault's NAV
 NAVs, and gives it the vault's pool key. The guardian checks every 10 minutes and posts a NAV once
 the last one is past half the vault's NAV age limit, finding the vault's notes in the test pool
 itself. It also keeps the test prices from going stale. `VAULT` and `POOL_KEY` pick another vault
-you lead. The guardian keeps the consent in `DATA_DIR`; if Railway wipes it, run `autonav` again.
+you lead. The Lead page has the same thing as a button, for 30 days up to a year. The guardian
+keeps the consent in its data folder: attach a Railway volume to the service so it survives
+redeploys (the guardian finds the volume itself).
 
 `demo` creates a vault on the demo factory with you as leader, stakes, deposits from a second
 wallet, shields into the test pool, posts a NAV, trades through a fresh shadow account,

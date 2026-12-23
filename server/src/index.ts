@@ -31,6 +31,8 @@ async function main() {
   });
   const info = { guardian: signer.toJSON(), factory: "0x" + config.factory.toString(16), chainId: config.chainId };
   createApi(hub, info).listen(config.port, () => console.log(`listening on ${config.port}`));
+  if (process.env.RAILWAY_ENVIRONMENT && !process.env.RAILWAY_VOLUME_MOUNT_PATH && !process.env.DATA_DIR)
+    console.warn("no Railway volume attached: automatic-NAV consents and disclosures are lost on redeploy");
 
   // Automatic NAVs: check every vault whose leader turned them on, now and then on a timer.
   let checking = false;

@@ -190,9 +190,12 @@ export class GuardianHub {
     if ((await this.chain.publicKey(info.pool, info.vault)) !== derivePublicKey(req.poolKey))
       throw new RequestError("not the vault's pool key");
 
-    return this.serial(() =>
-      this.proveNav(info, req.epoch, target.needsSnapshot, req.poolKey),
-    );
+    return this.serial(async () => {
+      // Checked again in line, in case an automatic NAV landed while this request waited.
+      const now = await navTarget(this.chain, info.vault);
+      if (now.epoch !== req.epoch) throw new RequestError(`NAV is for epoch ${now.epoch}; try again`);
+      return this.proveNav(info, req.epoch, now.needsSnapshot, req.poolKey);
+    });
   }
 
   /**
@@ -227,6 +230,12 @@ export class GuardianHub {
    * age, or when it has none. Safe to call as often as you like.
    */
   async keepFresh(vault: bigint): Promise<{ posted: bigint[]; reason: string }> {
+    // One guardian action at a time: the timer and a leader's consent can ask at once, and both
+    // must see the other's NAV before deciding to post.
+    return this.serial(() => this.keepFreshNow(vault));
+  }
+
+  private async keepFreshNow(vault: bigint): Promise<{ posted: bigint[]; reason: string }> {
     const entry = (await this.autoNavStore().load()).vaults["0x" + vault.toString(16)];
     if (!entry) return { posted: [], reason: "automatic NAVs are off" };
     const info = await this.chain.vault(vault);
@@ -247,7 +256,7 @@ export class GuardianHub {
         if (snap[0] !== 0n && now < snap[1]! + info.guards.minEpochInterval)
           return { posted, reason: "too soon for a new snapshot" };
       }
-      const res = await this.serial(() => this.proveNav(info, target.epoch, target.needsSnapshot, entry.poolKey));
+      const res = await this.proveNav(info, target.epoch, target.needsSnapshot, entry.poolKey);
       posted.push(res.epoch);
     }
     return { posted, reason: "posted" };
@@ -279,7 +288,7 @@ export class GuardianHub {
       calls.push(call(pragma, "set_response", [pair, price!, decimals!, now, sources!, 1n]));
     }
     if (calls.length) {
-      await this.serial(() => this.send(calls));
+      await this.send(calls);
       console.log(`refreshed ${calls.length} test prices`);
     }
   }
@@ -363,13 +372,15 @@ export class GuardianHub {
     if (holdingsCommitment(holdings, holdingsSalt) !== output[5])
       throw new RequestError("holdings did not match the reporter's commitment");
     const disclosure = makeDisclosure(info.vault, epoch, holdings, holdingsSalt);
-
-    const report = [epoch, output[3]!, output[4]!, output[5]!];
-    txs.submitNav = await this.send([call(info.vault, "submit_nav", report)]);
+    // Saved before posting, so a restart right after the NAV lands never loses it. A later post for
+    // the same epoch replaces it.
     const store = this.disclosureStore();
     const saved = await store.load();
     (saved.vaults["0x" + info.vault.toString(16)] ||= {})[epoch.toString()] = disclosure;
     await store.save(saved);
+
+    const report = [epoch, output[3]!, output[4]!, output[5]!];
+    txs.submitNav = await this.send([call(info.vault, "submit_nav", report)]);
     return {
       epoch,
       nav: output[3]! + (output[4]! << 128n),

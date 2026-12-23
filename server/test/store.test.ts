@@ -2,7 +2,7 @@ import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { redact, type Config } from "../src/config.js";
+import { loadConfig, redact, type Config } from "../src/config.js";
 import { Strk20NoteSource } from "../src/notes.js";
 import { JsonStore } from "../src/store.js";
 import { serverGuards } from "./fixtures.js";
@@ -50,5 +50,18 @@ describe("secrets", () => {
     const store = new JsonStore(join(dir, "s.json"), {});
     await store.save({ a: 1 });
     await expect(readFile(join(dir, `s.json.${process.pid}.tmp`))).rejects.toThrow();
+  });
+});
+
+describe("data folder", () => {
+  const base = { STARKNET_RPC_URL: "http://x", FACTORY_ADDRESS: "0x1", GUARDIAN_ADDRESS: "0x2", GUARDIAN_PRIVATE_KEY: "0x3" };
+  it("uses a Railway volume when one is attached, so consents survive redeploys", () => {
+    expect(loadConfig(base).dataDir).toBe("data");
+    expect(loadConfig({ ...base, RAILWAY_VOLUME_MOUNT_PATH: "/data" }).dataDir).toBe("/data");
+    expect(loadConfig({ ...base, RAILWAY_VOLUME_MOUNT_PATH: "/data", DATA_DIR: "/srv" }).dataDir).toBe("/srv");
+  });
+
+  it("lets a leader consent to automatic NAVs for up to a year by default", () => {
+    expect(loadConfig(base).maxAutoNavLife).toBe(366n * 86_400n);
   });
 });

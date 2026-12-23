@@ -18,6 +18,7 @@ import { leaderStakeBps } from "@/lib/metrics";
 import type { VaultSummary } from "@/lib/vault";
 import { formatDuration, nextNavSnapshotAt, withSlippage } from "@/lib/vault-math";
 import {
+  autoNavMessage,
   disclosureMessage,
   downloadDisclosure,
   guardianPost,
@@ -307,8 +308,8 @@ function NavForm({ vault }: { vault: VaultSummary }) {
       <h3 className="text-ink text-[13px] font-medium">Demo NAV</h3>
       <p className="text-ink-2 text-[13px]">
         Upload the pool-key file downloaded when this vault was created. Demo mode exposes this key to the
-        test pool and guardian; never reuse it for another vault. Key registration is one-time; new NAV
-        checkpoints must be posted manually.
+        test pool and guardian; never reuse it for another vault. Key registration is one-time. Post each NAV
+        yourself, or turn on automatic NAVs below and the guardian keeps the NAV fresh.
       </p>
       <input
         type="file"
@@ -378,8 +379,117 @@ function NavForm({ vault }: { vault: VaultSummary }) {
       {result?.disclosure && (
         <Button onClick={() => downloadDisclosure(result.disclosure)}>Download holdings disclosure</Button>
       )}
+      {poolKey && registrationStatus === "registered" && (
+        <AutoNav vault={vault} guardianUrl={guardianUrl} poolKey={poolKey} />
+      )}
       <PastDisclosure vault={vault} guardianUrl={guardianUrl} />
     </section>
+  );
+}
+
+const DAY = 86_400;
+const AUTO_NAV_PERIODS = [
+  { label: "30 days", seconds: 30 * DAY },
+  { label: "90 days", seconds: 90 * DAY },
+  { label: "180 days", seconds: 180 * DAY },
+  { label: "1 year", seconds: 365 * DAY },
+];
+
+/**
+ * DEMO: the leader's one-time consent for automatic NAVs. The leader signs the vault and an
+ * expiry, and the pool key goes to the guardian, which then posts a NAV whenever the last one is
+ * past half the vault's NAV age limit, until the consent ends.
+ */
+function AutoNav({
+  vault,
+  guardianUrl,
+  poolKey,
+}: {
+  vault: VaultSummary;
+  guardianUrl: string;
+  poolKey: bigint;
+}) {
+  const { config } = useApp();
+  const { account } = useWallet();
+  const queryClient = useQueryClient();
+  const [period, setPeriod] = useState(AUTO_NAV_PERIODS[0]!.seconds);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const status = useQuery({
+    queryKey: ["vault", vault.address, "auto-nav", guardianUrl],
+    queryFn: async () => {
+      const list = await guardianPost<{ vault: string; until: string }[]>(guardianUrl, "/v1/auto-nav");
+      const mine = list.find((v) => BigInt(v.vault) === BigInt(vault.address));
+      return mine ? BigInt(mine.until) : null;
+    },
+  });
+  const until = status.data ?? null;
+  const on = until !== null && until > now();
+
+  async function turnOn() {
+    if (!account) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const expires = BigInt(Math.floor(Date.now() / 1000) + period);
+      const leaderSignature = await signApproval(
+        account,
+        config.chainId,
+        BigInt(vault.address),
+        autoNavMessage(BigInt(vault.address)),
+        expires,
+      );
+      const res = await guardianPost<{ fresh?: { error?: string } }>(guardianUrl, "/v1/auto-nav", {
+        vault: BigInt(vault.address),
+        expires,
+        leaderSignature,
+        poolKey,
+      });
+      if (res.fresh?.error) setError(`Automatic NAVs are on, but the first NAV failed: ${res.fresh.error}`);
+      await Promise.all([
+        status.refetch(),
+        queryClient.invalidateQueries({ queryKey: vaultKeys.summary(vault.address) }),
+        queryClient.invalidateQueries({ queryKey: vaultKeys.checkpoints(vault.address) }),
+      ]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not turn on automatic NAVs.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="border-ink/10 space-y-2 border-t pt-3">
+      <p className="text-ink-2 text-[13px]">
+        Automatic NAVs: sign once and the guardian posts a fresh NAV whenever the last one is half way to its
+        age limit, so deposits never wait on a stale NAV.
+      </p>
+      {on && (
+        <Notice tone="success">
+          Automatic NAVs are on until {new Date(Number(until) * 1000).toLocaleDateString()}.
+        </Notice>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="How long"
+          value={period}
+          onChange={(event) => setPeriod(Number(event.target.value))}
+          disabled={busy}
+          className="border-ink/15 bg-paper rounded-xl border px-3 py-2 text-sm"
+        >
+          {AUTO_NAV_PERIODS.map((p) => (
+            <option key={p.seconds} value={p.seconds}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        <Button onClick={() => void turnOn()} disabled={!account || busy}>
+          {busy ? "Turning on…" : on ? "Extend automatic NAVs" : "Turn on automatic NAVs"}
+        </Button>
+      </div>
+      {status.isError && <Notice tone="error">Could not read the automatic NAV status.</Notice>}
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
   );
 }
 

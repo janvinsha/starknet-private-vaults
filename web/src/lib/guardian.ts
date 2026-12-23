@@ -94,6 +94,11 @@ export function navMessage(vault: bigint, epoch: bigint) {
   return poseidon([shortStringFelt("VF_NAV"), vault, epoch]);
 }
 
+/** What a leader signs, with an expiry, to let the guardian post this vault's NAVs on its own. */
+export function autoNavMessage(vault: bigint) {
+  return poseidon([shortStringFelt("VF_AUTO_NAV"), vault]);
+}
+
 /** What a leader signs to fetch one epoch's saved holdings disclosure from the guardian. */
 export function disclosureMessage(vault: bigint, epoch: bigint) {
   return poseidon([shortStringFelt("VF_DISCLOSE"), vault, epoch]);
