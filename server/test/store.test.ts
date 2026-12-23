@@ -29,6 +29,10 @@ describe("secrets", () => {
       guardianAddress: 0x2n,
       guardianPrivateKey: 0x123456789abcdefn,
       maxApprovalLife: 600n,
+      maxAutoNavLife: 30n * 86_400n,
+      autoNavCheckSeconds: 600,
+      testPragma: 0n,
+      testPricePairs: [],
       guards: serverGuards,
     };
     const text = JSON.stringify(redact(config));

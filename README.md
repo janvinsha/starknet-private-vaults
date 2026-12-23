@@ -182,6 +182,13 @@ self-hosted: the guardian runs the virtual-OS prover on its own machine (it need
 memory) and sends `submit_nav` with the proof attached. This path is not tested yet; the contract
 side is tested with proof facts set by the test framework.
 
+**Automatic NAVs (demo factory).** The leader signs a one-time consent (`node deploy.mjs
+<account> autonav`, 30 days by default) that hands the guardian the vault's pool key. The guardian
+then checks every 10 minutes and posts a NAV through the demo verifier once the last one is past
+half the vault's NAV age limit, so deposits never wait on a stale NAV. It finds the vault's unspent
+notes in the test pool itself and keeps the test prices fresh. With the real prover the same
+schedule sends a STARK-proven NAV instead (milestone 1).
+
 ## What is real and what is not yet
 
 **Real:** the four contracts; the live STRK20 pool and shadow-account anonymizer on Sepolia; the

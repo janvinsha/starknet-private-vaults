@@ -24,10 +24,23 @@ async function main() {
     chainId: config.chainId,
     dataDir: config.dataDir,
     maxApprovalLife: config.maxApprovalLife,
+    maxAutoNavLife: config.maxAutoNavLife,
+    testPragma: config.testPragma,
+    testPricePairs: config.testPricePairs,
     guards: config.guards,
   });
   const info = { guardian: signer.toJSON(), factory: "0x" + config.factory.toString(16), chainId: config.chainId };
   createApi(hub, info).listen(config.port, () => console.log(`listening on ${config.port}`));
+
+  // Automatic NAVs: check every vault whose leader turned them on, now and then on a timer.
+  let checking = false;
+  const check = async () => {
+    if (checking) return;
+    checking = true;
+    await hub.keepAllFresh().finally(() => (checking = false));
+  };
+  void check();
+  setInterval(() => void check(), config.autoNavCheckSeconds * 1000);
 }
 
 main().catch((error) => {

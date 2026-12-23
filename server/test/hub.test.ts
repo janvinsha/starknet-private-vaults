@@ -6,10 +6,10 @@ import { describe, expect, it } from "vitest";
 import { hashActions, serializeActions, testRouterRoute, tradeActions, guardedCalls } from "../src/actions.js";
 import { approvalHash } from "../src/approval.js";
 import { parseApprove } from "../src/http.js";
-import { GuardianHub, navMessage, navTarget, RequestError } from "../src/hub.js";
-import { channelKey, derivePublicKey } from "../src/nav.js";
+import { autoNavMessage, GuardianHub, navMessage, navTarget, RequestError } from "../src/hub.js";
+import { channelKey, derivePublicKey, noteId, nullifier } from "../src/nav.js";
 import { GuardianSigner, JOINT } from "../src/signer.js";
-import type { ChainReader, VaultInfo } from "../src/vaults.js";
+import { ChainReader, type VaultInfo } from "../src/vaults.js";
 import { ONE_ETH, ONE_USDC, onchainGuards, serverGuards, vaultState } from "./fixtures.js";
 
 const CHAIN = "SN_SEPOLIA";
@@ -73,6 +73,7 @@ async function hub(chain = fakeChain()) {
       chainId: CHAIN,
       dataDir: dir,
       maxApprovalLife: 600n,
+      maxAutoNavLife: 30n * 86_400n,
       guards: serverGuards,
     }),
   };
@@ -213,5 +214,103 @@ describe("hosted guardian", () => {
     expect(parseApprove(body).proposal).toEqual({ kind: "shield", token: 1n, amount: 500n, index: 0, salt: 9n });
     expect(() => parseApprove({ ...body, proposal: { kind: "drain" } })).toThrow("unknown proposal kind");
     expect(() => parseApprove({ ...body, leaderSignature: "0x1" })).toThrow("bad leaderSignature");
+  });
+
+  describe("automatic NAVs", () => {
+    const DAY = 86_400n;
+    const consent = (expires: bigint) => ({
+      vault: VAULT,
+      expires,
+      leaderSignature: leaderSign(autoNavMessage(VAULT), expires),
+      poolKey: POOL_KEY,
+    });
+    // A proven NAV `age` seconds old, as `latest_checkpoint` returns it (epoch, timestamp, ...).
+    const provenAgo = (age: number) => fakeChain({
+      snapshot: [1n, BigInt(NOW - age), 7n, 0n, 0n, 0n, 0n],
+      checkpoints: [[1n, BigInt(NOW - age)]],
+    });
+
+    it("turns on only with the leader's signature, the vault's pool key and a bounded expiry", async () => {
+      const { hub: h } = await hub(provenAgo(60));
+      const expires = BigInt(NOW) + 7n * DAY;
+      await expect(h.enableAutoNav({ ...consent(expires), leaderSignature: leaderSign(navMessage(VAULT, 1n), expires) }))
+        .rejects.toThrow("not signed by the vault's leader");
+      await expect(h.enableAutoNav({ ...consent(expires), poolKey: POOL_KEY + 1n })).rejects.toThrow("pool key");
+      await expect(h.enableAutoNav(consent(BigInt(NOW) + 31n * DAY))).rejects.toThrow("expiry");
+      const out = await h.enableAutoNav(consent(expires));
+      expect(out.fresh).toEqual({ posted: [], reason: "NAV is fresh" });
+      expect(await h.autoNavVaults()).toEqual([{ vault: hex(VAULT), until: expires }]);
+    });
+
+    it("posts once the NAV is past half its allowed age, finding the notes itself", async () => {
+      const { hub: h } = await hub(provenAgo(13 * 3600));
+      const calls: unknown[][] = [];
+      (h as unknown as { proveNav: (...a: unknown[]) => Promise<{ epoch: bigint }> }).proveNav = async (...a) => {
+        calls.push(a);
+        return { epoch: 2n };
+      };
+      expect(await h.keepFresh(VAULT)).toEqual({ posted: [], reason: "automatic NAVs are off" });
+      await h.enableAutoNav(consent(BigInt(NOW) + DAY));
+      expect(calls).toHaveLength(2);
+      const [, epoch, needsSnapshot, key, notes] = calls[0]!;
+      expect([epoch, needsSnapshot, key, notes]).toEqual([2n, true, POOL_KEY, null]);
+    });
+
+    it("waits for the vault's minimum time between snapshots", async () => {
+      const { hub: h } = await hub(fakeChain({
+        snapshot: [1n, BigInt(NOW - 600), 7n, 0n, 0n, 0n, 0n],
+        checkpoints: [[1n, BigInt(NOW - 2 * 86_400)]],
+      }));
+      const out = await h.enableAutoNav(consent(BigInt(NOW) + DAY));
+      expect(out.fresh).toEqual({ posted: [], reason: "too soon for a new snapshot" });
+    });
+
+    it("keeps the test price feed fresh for vaults that read it", async () => {
+      const PRAGMA = 0x9a9an;
+      const base = provenAgo(60);
+      const chain = Object.assign(Object.create(null), base, {
+        call: async (to: bigint, entrypoint: string, calldata: bigint[] = []) => {
+          if (entrypoint === "oracle") return [PRAGMA, 172_800n, 3n];
+          if (entrypoint === "get_data_median")
+            return calldata[1] === 0x1n ? [100n, 8n, BigInt(NOW - 100_000), 5n, 1n] : [7n, 8n, BigInt(NOW - 10), 5n, 1n];
+          return base.call(to, entrypoint, calldata);
+        },
+      }) as ChainReader;
+      const dir = await mkdtemp(join(tmpdir(), "veilfund-hub-"));
+      const h = new GuardianHub(chain, new GuardianSigner(0x6a4d1an, 0x6aan, CHAIN), {} as Account, {
+        chainId: CHAIN, dataDir: dir, maxApprovalLife: 600n, maxAutoNavLife: 30n * DAY,
+        testPragma: PRAGMA, testPricePairs: [0x1n, 0x2n], guards: serverGuards,
+      });
+      const sent: unknown[] = [];
+      (h as unknown as { send: (c: unknown) => Promise<string> }).send = async (c) => {
+        sent.push(c);
+        return "0x1";
+      };
+      await h.enableAutoNav(consent(BigInt(NOW) + DAY));
+      expect(sent).toEqual([[{
+        contractAddress: hex(PRAGMA),
+        entrypoint: "set_response",
+        calldata: [0x1n, 100n, 8n, BigInt(NOW), 5n, 1n].map(hex),
+      }]]);
+    });
+
+    it("finds the vault's unspent notes on its own channel", async () => {
+      const pub = derivePublicKey(POOL_KEY);
+      const ck = channelKey(VAULT, POOL_KEY, VAULT, pub);
+      const held = new Map([[noteId(ck, 0x1n, 0), 5n], [noteId(ck, 0x1n, 1), 6n], [noteId(ck, 0x1n, 2), 7n], [noteId(ck, 0x2n, 0), 8n], [noteId(ck, 0x2n, 5), 9n]]);
+      const spent = new Set([nullifier(ck, 0x1n, 1, POOL_KEY)]);
+      const reader = new ChainReader({} as never, 0n);
+      reader.call = async (_to: bigint, entrypoint: string, calldata: bigint[] = []) => {
+        if (entrypoint === "get_note") return [held.get(calldata[0]!) ?? 0n, 0n];
+        if (entrypoint === "nullifier_exists") return [spent.has(calldata[0]!) ? 1n : 0n];
+        throw new Error(entrypoint);
+      };
+      expect(await reader.unspentNotes(info, POOL_KEY, [0x1n, 0x2n])).toEqual([
+        { token: 0x1n, index: 0 },
+        { token: 0x1n, index: 2 },
+        { token: 0x2n, index: 0 },
+        { token: 0x2n, index: 5 },
+      ]);
+    });
   });
 });

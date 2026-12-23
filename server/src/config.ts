@@ -1,3 +1,4 @@
+import { shortStringFelt } from "./nav.js";
 import type { ServerGuards } from "./types.js";
 
 /**
@@ -14,6 +15,13 @@ export interface Config {
   guardianAddress: bigint;
   guardianPrivateKey: bigint;
   maxApprovalLife: bigint;
+  /** Longest a leader's automatic NAV consent may last. */
+  maxAutoNavLife: bigint;
+  /** How often the guardian checks vaults with automatic NAVs on. */
+  autoNavCheckSeconds: number;
+  /** DEMO: the test price feed the guardian keeps fresh, and its pairs. */
+  testPragma: bigint;
+  testPricePairs: bigint[];
   guards: ServerGuards;
 }
 
@@ -34,6 +42,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     guardianAddress: BigInt(need("GUARDIAN_ADDRESS")),
     guardianPrivateKey: BigInt(need("GUARDIAN_PRIVATE_KEY")),
     maxApprovalLife: BigInt(env.MAX_APPROVAL_LIFE_SECONDS ?? 600),
+    maxAutoNavLife: BigInt(env.AUTO_NAV_MAX_LIFE_SECONDS ?? 30 * 86_400),
+    autoNavCheckSeconds: Number(env.AUTO_NAV_CHECK_SECONDS ?? 600),
+    // The v6 test feed the v7 demo factory's vaults read; TEST_PRAGMA=0 turns refreshing off.
+    testPragma: BigInt(env.TEST_PRAGMA ?? "0x6ac60d4321f88a1c1a58b6d7ad82fe2368b1d9a0459ac8eada0a81bce1f3be6"),
+    testPricePairs: (env.TEST_PRICE_PAIRS ?? "USDC/USD,ETH/USD,STRK/USD").split(",").map((p) => shortStringFelt(p.trim())),
     guards: {
       maxTradeNavBps: Number(env.MAX_TRADE_NAV_BPS ?? 1_000),
       maxDailyTurnoverBps: Number(env.MAX_DAILY_TURNOVER_BPS ?? 5_000),

@@ -38,7 +38,22 @@
     "note": "Demo factory: test privacy pool and demo NAV verifier (labelled demo). The real-pool factory and the stand-ins are in deployments-v7.json from the deploy run.",
     "guardian": "0x14ba7e2a24cf141d9d70bd376c2dda8f336b1c353dc03b474a2e60a3dfc450b",
     "transactions": {
-      "deploy": "0x211a1e5fc4c169422d38c0a3789d5fb2fddcd6a21606f774b4fc90bcd0205ec"
-    }
+      "deploy": "0x211a1e5fc4c169422d38c0a3789d5fb2fddcd6a21606f774b4fc90bcd0205ec",
+      "createVault": "0x11df457d5dca9e45729c47dbba50f1b9c04ef69618293971952d03432e37daa",
+      "shield": "0x378927cc1bd0a4a599ed5a494cfdda7ea1c2445ce7916352e9335157fbee1da",
+      "nav1": "0x4e109095f9d001348be565b06ecc04ff70c8528f92fdaccef8e408470746f3b",
+      "trade": "0x7c9d0f7462072c63b19660bc35c0dc9689b42d932482a3dc976d3c3c43e4963",
+      "unshield": "0x1606908c9570c2e497dda3a40b2acfbef53229a4c20c45017e1bc9f20c957b0",
+      "requestWithdrawal": "0x2bb0fab7652c96395ebe9b0f12a238660eaf224eab0e5504590eee382442c9c",
+      "nav2": "0x27300c0dd71a83c66fe1c9cf05d5747817b305dbfbdedcfacc0080acfbaedc5",
+      "selfServePayout": "0x2d9f9b2996c869d93cd7ce6ff42567d3da4e0a0ebc4abf42cdb0e8e049493dd"
+    },
+    "guardianService": "https://starknet-private-vaults-production.up.railway.app",
+    "demoVault": {
+      "name": "Veilfund demo: test pool",
+      "vault": "0x7ed35de21f7c0c57a01a3b0d39eef9a13eeb2af1d02361a8d45a90c02ddc2d8",
+      "shadowAccount": "0x549e445e1af79ae21271aa2a41fe572581662ce2678f1ab16b04cb17d963e8"
+    },
+    "demoRun": "Passed end to end on 2026-12-18 with the Railway guardian: 2 NAVs, a private trade from a fresh shadow account, and a self-serve payout of 198.1487 tUSDC."
   }
 }
