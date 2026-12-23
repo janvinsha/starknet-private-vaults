@@ -14,7 +14,7 @@ There are no public vaults. Every vault is private.
 
 ## Try it
 
-- **Web app:** _[hosted app link: to be added]_
+- **Web app:** [veilfund.vercel.app](https://veilfund.vercel.app/)
 - **Demo video:** _[demo video link: to be added]_
 - **Run it yourself:** see [Run the app](#run-the-app). On Sepolia the app uses the demo factory by
   default; set `NEXT_PUBLIC_GUARDIAN_URL` to the hosted guardian below.
