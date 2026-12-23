@@ -18,6 +18,8 @@ import { leaderStakeBps } from "@/lib/metrics";
 import type { VaultSummary } from "@/lib/vault";
 import { formatDuration, nextNavSnapshotAt, withSlippage } from "@/lib/vault-math";
 import {
+  disclosureMessage,
+  downloadDisclosure,
   guardianPost,
   navMessage,
   randomFelt,
@@ -26,6 +28,7 @@ import {
   poolPublicKey,
   signApproval,
   type GuardianNavResult,
+  type HoldingsDisclosure,
 } from "@/lib/guardian";
 
 const STAKE_TOLERANCE_BPS = 50;
@@ -272,20 +275,20 @@ function NavForm({ vault }: { vault: VaultSummary }) {
         nav: string;
         holdingsCommitment: string;
         transactions: Record<string, string>;
+        disclosure: HoldingsDisclosure;
       }>(guardianUrl, "/v1/nav", {
         vault: BigInt(vault.address),
         epoch,
         expires,
         leaderSignature,
         poolKey,
-        notes: [],
-        holdingsSalt: randomFelt(),
       });
       setResult({
         epoch: BigInt(posted.epoch),
         nav: BigInt(posted.nav),
         holdingsCommitment: BigInt(posted.holdingsCommitment),
         transactions: posted.transactions,
+        disclosure: posted.disclosure,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: vaultKeys.summary(vault.address) }),
@@ -300,7 +303,7 @@ function NavForm({ vault }: { vault: VaultSummary }) {
   }
 
   return (
-    <section className="space-y-3 border-t border-ink/10 pt-5">
+    <section className="border-ink/10 space-y-3 border-t pt-5">
       <h3 className="text-ink text-[13px] font-medium">Demo NAV</h3>
       <p className="text-ink-2 text-[13px]">
         Upload the pool-key file downloaded when this vault was created. Demo mode exposes this key to the
@@ -311,7 +314,7 @@ function NavForm({ vault }: { vault: VaultSummary }) {
         type="file"
         accept="application/json,.json"
         disabled={busy}
-        className="text-ink-2 w-fit max-w-full rounded-xl border border-ink/15 bg-paper px-3 py-2 text-sm transition-colors hover:border-ink/25 disabled:cursor-not-allowed"
+        className="text-ink-2 border-ink/15 bg-paper hover:border-ink/25 w-fit max-w-full rounded-xl border px-3 py-2 text-sm transition-colors disabled:cursor-not-allowed"
         onChange={(event) => {
           const file = event.target.files?.[0];
           if (file) void readKey(file);
@@ -368,10 +371,86 @@ function NavForm({ vault }: { vault: VaultSummary }) {
       {error && <Notice tone="error">{error}</Notice>}
       {result && (
         <Notice tone="success">
-          Epoch {result.epoch.toString()} posted with demo NAV {result.nav.toString()} base-asset units.
+          Epoch {result.epoch.toString()} posted with demo NAV {result.nav.toString()} base-asset units. The
+          NAV counts what the vault holds in the pool as well as in the vault itself.
         </Notice>
       )}
+      {result?.disclosure && (
+        <Button onClick={() => downloadDisclosure(result.disclosure)}>Download holdings disclosure</Button>
+      )}
+      <PastDisclosure vault={vault} guardianUrl={guardianUrl} />
     </section>
+  );
+}
+
+/**
+ * Fetches the holdings disclosure the guardian saved for an earlier NAV, so the leader can hand it
+ * to an auditor. Only the vault's leader can get one: the request carries the leader's signature.
+ */
+function PastDisclosure({ vault, guardianUrl }: { vault: VaultSummary; guardianUrl: string }) {
+  const { config } = useApp();
+  const { account } = useWallet();
+  const checkpoints = useCheckpoints();
+  const epochs = [...(checkpoints.data ?? [])].reverse().map((c) => c.epoch);
+  const [epoch, setEpoch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = epoch || epochs[0]?.toString() || "";
+
+  async function fetchDisclosure() {
+    if (!account || !chosen) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const expires = BigInt(Math.floor(Date.now() / 1000) + 300);
+      const leaderSignature = await signApproval(
+        account,
+        config.chainId,
+        BigInt(vault.address),
+        disclosureMessage(BigInt(vault.address), BigInt(chosen)),
+        expires,
+      );
+      const d = await guardianPost<HoldingsDisclosure>(guardianUrl, "/v1/disclosure", {
+        vault: BigInt(vault.address),
+        epoch: BigInt(chosen),
+        expires,
+        leaderSignature,
+      });
+      downloadDisclosure(d);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not get the disclosure.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (epochs.length === 0) return null;
+  return (
+    <div className="border-ink/10 space-y-2 border-t pt-3">
+      <p className="text-ink-2 text-[13px]">
+        Holdings disclosure for an auditor: the amounts behind one proven NAV and the salt that opens its
+        commitment. Anyone you give it to can check it on this page under Proven performance.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          aria-label="Epoch"
+          value={chosen}
+          onChange={(event) => setEpoch(event.target.value)}
+          disabled={busy}
+          className="border-ink/15 bg-paper rounded-xl border px-3 py-2 font-mono text-sm"
+        >
+          {epochs.map((e) => (
+            <option key={e.toString()} value={e.toString()}>
+              Epoch {e.toString()}
+            </option>
+          ))}
+        </select>
+        <Button onClick={() => void fetchDisclosure()} disabled={!account || busy}>
+          {busy ? "Getting disclosure…" : "Get disclosure"}
+        </Button>
+      </div>
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
   );
 }
 

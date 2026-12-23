@@ -11,11 +11,23 @@ export function poseidon(values: bigint[]): bigint {
   return BigInt(hash.computePoseidonHashOnElements(values));
 }
 
+/**
+ * What a leader hands an auditor to open one proven NAV's holdings commitment: the amount of each
+ * token the vault held at that epoch, and the salt. The guardian builds and saves one per NAV.
+ */
+export type HoldingsDisclosure = {
+  vault: string;
+  epoch: string;
+  holdings: { token: string; amount: string }[];
+  salt: string;
+};
+
 export type GuardianNavResult = {
   epoch: bigint;
   nav: bigint;
   holdingsCommitment: bigint;
   transactions: Record<string, string>;
+  disclosure: HoldingsDisclosure;
 };
 
 export const APPROVAL_TYPES = {
@@ -50,8 +62,16 @@ export function approvalTypedData(
   };
 }
 
-export function approvalHash(chainId: string, leader: bigint, vault: bigint, actions: bigint, expires: bigint) {
-  return BigInt(typedData.getMessageHash(approvalTypedData(chainId, vault, actions, expires), "0x" + leader.toString(16)));
+export function approvalHash(
+  chainId: string,
+  leader: bigint,
+  vault: bigint,
+  actions: bigint,
+  expires: bigint,
+) {
+  return BigInt(
+    typedData.getMessageHash(approvalTypedData(chainId, vault, actions, expires), "0x" + leader.toString(16)),
+  );
 }
 
 export async function signApproval(
@@ -74,6 +94,55 @@ export function navMessage(vault: bigint, epoch: bigint) {
   return poseidon([shortStringFelt("VF_NAV"), vault, epoch]);
 }
 
+/** What a leader signs to fetch one epoch's saved holdings disclosure from the guardian. */
+export function disclosureMessage(vault: bigint, epoch: bigint) {
+  return poseidon([shortStringFelt("VF_DISCLOSE"), vault, epoch]);
+}
+
+const U128 = 1n << 128n;
+
+/** The commitment each NAV publishes to the vault's per-token holdings, as the reporter builds it. */
+export function holdingsCommitment(holdings: { token: bigint; amount: bigint }[], salt: bigint): bigint {
+  const data: bigint[] = [BigInt(holdings.length)];
+  for (const h of holdings) data.push(h.token, h.amount % U128, h.amount / U128);
+  data.push(salt);
+  return poseidon(data);
+}
+
+/** Reads a disclosure file a leader shared, rejecting anything malformed. */
+export function parseDisclosure(text: string): HoldingsDisclosure {
+  const d = JSON.parse(text) as HoldingsDisclosure;
+  if (typeof d?.vault !== "string" || typeof d.epoch !== "string" || typeof d.salt !== "string")
+    throw new Error("This file is not a holdings disclosure.");
+  if (!Array.isArray(d.holdings) || d.holdings.length === 0)
+    throw new Error("The disclosure lists no holdings.");
+  for (const h of d.holdings) {
+    if (typeof h?.token !== "string" || typeof h.amount !== "string" || BigInt(h.amount) < 0n)
+      throw new Error("The disclosure has a bad holding.");
+  }
+  BigInt(d.vault);
+  BigInt(d.epoch);
+  BigInt(d.salt);
+  return d;
+}
+
+/** True when the disclosed amounts are exactly what the proven NAV committed to. */
+export function verifyDisclosure(d: HoldingsDisclosure, onchainCommitment: bigint): boolean {
+  const holdings = d.holdings.map((h) => ({ token: BigInt(h.token), amount: BigInt(h.amount) }));
+  return holdingsCommitment(holdings, BigInt(d.salt)) === onchainCommitment;
+}
+
+/** Saves a disclosure as a JSON file in the browser. */
+export function downloadDisclosure(d: HoldingsDisclosure) {
+  const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `holdings-${d.vault.slice(0, 10)}-epoch-${d.epoch}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 const U32 = 2n ** 32n;
 
 function u32(value: number): bigint {
@@ -82,15 +151,7 @@ function u32(value: number): bigint {
 }
 
 export function serializeRegisterActions(vault: bigint, random: bigint, salt: bigint): bigint[] {
-  const actions = [
-    0n,
-    random,
-    1n,
-    vault,
-    u32(0),
-    random,
-    salt,
-  ];
+  const actions = [0n, random, 1n, vault, u32(0), random, salt];
   return [BigInt(2), ...actions];
 }
 
@@ -128,9 +189,12 @@ export async function guardianPost<T>(baseUrl: string, path: string, body?: unkn
   const response = await fetch(`${baseUrl}${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? undefined : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body, (_key, value) =>
-      typeof value === "bigint" ? "0x" + value.toString(16) : value,
-    ),
+    body:
+      body === undefined
+        ? undefined
+        : JSON.stringify(body, (_key, value) =>
+            typeof value === "bigint" ? "0x" + value.toString(16) : value,
+          ),
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error ?? `Guardian returned ${response.status}`);

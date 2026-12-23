@@ -3,6 +3,7 @@ import {
   RequestError,
   type ApproveRequest,
   type AutoNavRequest,
+  type DisclosureRequest,
   type GuardianHub,
   type NavRequest,
   type Proposal,
@@ -24,6 +25,7 @@ const MAX_BODY = 32 * 1024;
  *   POST /v1/nav              DEMO: post the next NAV through the demo verifier
  *   POST /v1/auto-nav         DEMO: the leader turns on automatic NAVs for a vault
  *   GET  /v1/auto-nav         vaults with automatic NAVs on
+ *   POST /v1/disclosure       DEMO: the leader fetches one epoch's saved holdings disclosure
  */
 export function createApi(hub: GuardianHub, publicInfo: Record<string, unknown>): Server {
   return createServer(async (req, res) => {
@@ -49,6 +51,8 @@ export function createApi(hub: GuardianHub, publicInfo: Record<string, unknown>)
       if (req.method === "POST" && url.pathname === "/v1/auto-nav")
         return send(200, await hub.enableAutoNav(parseAutoNav(JSON.parse(await readBody(req)))));
       if (req.method === "GET" && url.pathname === "/v1/auto-nav") return send(200, await hub.autoNavVaults());
+      if (req.method === "POST" && url.pathname === "/v1/disclosure")
+        return send(200, await hub.disclosure(parseDisclosureRequest(JSON.parse(await readBody(req)))));
       send(404, { error: "not found" });
     } catch (error) {
       if (error instanceof RequestError) return send(error.status, { error: error.message });
@@ -159,8 +163,15 @@ export function parseNav(body: Record<string, unknown>): NavRequest {
     expires: big(body.expires, "expires"),
     leaderSignature: bigs(body.leaderSignature, "leaderSignature"),
     poolKey: big(body.poolKey, "poolKey"),
-    notes: notesOf(body.notes),
-    holdingsSalt: big(body.holdingsSalt, "holdingsSalt"),
+  };
+}
+
+export function parseDisclosureRequest(body: Record<string, unknown>): DisclosureRequest {
+  return {
+    vault: big(body.vault, "vault"),
+    epoch: big(body.epoch, "epoch"),
+    expires: big(body.expires, "expires"),
+    leaderSignature: bigs(body.leaderSignature, "leaderSignature"),
   };
 }
 

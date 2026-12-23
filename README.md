@@ -160,7 +160,7 @@ npm run dev
 | `/statements`    | Rebuild any depositor's statement from the proven record                        |
 
 The app shows only what works end to end today. Shielding deposits into the pool, trades, NAV
-proving, guardian payouts, private deposits and holdings disclosures are in the contracts and the
+proving, guardian payouts and private deposits are in the contracts and the
 guardian service, and come into the app once they work on Sepolia. Until then a withdrawal that
 isn't paid can always leave through the escape hatch.
 
@@ -189,6 +189,14 @@ half the vault's NAV age limit, so deposits never wait on a stale NAV. It finds 
 notes in the test pool itself and keeps the test prices fresh. With the real prover the same
 schedule sends a STARK-proven NAV instead (milestone 1).
 
+**What a NAV counts (demo factory).** Every NAV the guardian posts, by the app's Post NAV button or
+automatically, counts the vault's public balances and every unspent note it holds in the test
+pool, which the guardian finds itself at the snapshot's block, so no caller can leave a note out.
+The salt behind each NAV's holdings commitment comes from the vault's pool key and the epoch, so
+it can always be rebuilt. The guardian saves each NAV's holdings disclosure; the leader downloads
+it on the Lead page, and an auditor checks it against the proven NAV under Proven performance on
+the vault's page.
+
 ## What is real and what is not yet
 
 **Real:** the four contracts; the live STRK20 pool and shadow-account anonymizer on Sepolia; the
@@ -204,7 +212,7 @@ published code at commit `11664fb`; the guardian service's checks, planning and 
 - Note discovery: the guardian service cannot read the vault's notes until it has indexer access,
   so it signs no trades yet.
 - Withdrawal payouts: nothing pays a request at the next NAV yet, so the escape hatch is the way out.
-- Private deposits and holdings disclosures are not in the app yet.
+- Private deposits are not in the app yet.
 - Deposits through the Privacy Bridge from other chains are not wired.
 - Starknet's Enclave is not public, so confidential composition uses the pool and shadow accounts.
 

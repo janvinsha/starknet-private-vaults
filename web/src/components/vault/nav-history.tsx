@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { useApp } from "@/components/providers";
 import { Card, Notice } from "@/components/ui";
 import { useCheckpoints } from "@/hooks/use-vault";
@@ -7,8 +9,9 @@ import { layoutLine, pathOf } from "@/lib/chart";
 import { describeError } from "@/lib/errors";
 import { blockUrl } from "@/lib/explorer";
 import { formatUnits, shortAddress } from "@/lib/format";
+import { parseDisclosure, verifyDisclosure, type HoldingsDisclosure } from "@/lib/guardian";
 import { wholeSharePrice } from "@/lib/metrics";
-import type { VaultSummary } from "@/lib/vault";
+import { tokenInfo, type Checkpoint, type TokenInfo, type VaultSummary } from "@/lib/vault";
 
 const W = 640;
 const H = 180;
@@ -135,8 +138,85 @@ export function NavHistory({ vault }: { vault: VaultSummary }) {
               </tbody>
             </table>
           </div>
+          <DisclosureCheck vault={vault} checkpoints={list} />
         </>
       )}
     </Card>
+  );
+}
+
+type CheckResult =
+  | { ok: true; epoch: bigint; holdings: { token: TokenInfo | null; address: string; amount: bigint }[] }
+  | { ok: false; message: string };
+
+/**
+ * For an auditor or depositor the leader shared a holdings disclosure with: checks it against the
+ * commitment in the proven NAV on chain, and shows what the vault held at that epoch. Nothing is
+ * sent anywhere; the check runs in the browser.
+ */
+function DisclosureCheck({ vault, checkpoints }: { vault: VaultSummary; checkpoints: Checkpoint[] }) {
+  const { provider } = useApp();
+  const [result, setResult] = useState<CheckResult | null>(null);
+
+  async function check(file: File) {
+    setResult(null);
+    let d: HoldingsDisclosure;
+    try {
+      d = parseDisclosure(await file.text());
+    } catch (cause) {
+      return setResult({
+        ok: false,
+        message: cause instanceof Error ? cause.message : "Could not read the file.",
+      });
+    }
+    if (BigInt(d.vault) !== BigInt(vault.address))
+      return setResult({ ok: false, message: "This disclosure is for another vault." });
+    const epoch = BigInt(d.epoch);
+    const checkpoint = checkpoints.find((c) => c.epoch === epoch);
+    if (!checkpoint) return setResult({ ok: false, message: `Epoch ${epoch} has no proven NAV yet.` });
+    if (!verifyDisclosure(d, BigInt(checkpoint.holdingsCommitment)))
+      return setResult({
+        ok: false,
+        message: `These amounts do not match the commitment in epoch ${epoch}'s proven NAV.`,
+      });
+    const holdings = await Promise.all(
+      d.holdings.map(async (h) => ({
+        address: h.token,
+        amount: BigInt(h.amount),
+        token: await tokenInfo(provider, h.token).catch(() => null),
+      })),
+    );
+    setResult({ ok: true, epoch, holdings });
+  }
+
+  return (
+    <div className="border-line space-y-2 border-t px-4 py-3">
+      <p className="text-ink-2 text-[13px]">
+        Got a holdings disclosure from the leader? Check it against the proven NAV.
+      </p>
+      <input
+        type="file"
+        accept="application/json,.json"
+        className="text-ink-2 border-ink/15 bg-paper w-fit max-w-full rounded-xl border px-3 py-2 text-sm"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void check(file);
+        }}
+      />
+      {result && !result.ok && <Notice tone="error">{result.message}</Notice>}
+      {result?.ok && (
+        <Notice tone="success">
+          Matches epoch {result.epoch.toString()}&apos;s proven NAV. The vault held{" "}
+          {result.holdings
+            .map((h) =>
+              h.token
+                ? `${formatUnits(h.amount, h.token.decimals)} ${h.token.symbol}`
+                : `${h.amount.toString()} of ${shortAddress(h.address)}`,
+            )
+            .join(", ")}
+          .
+        </Notice>
+      )}
+    </div>
   );
 }

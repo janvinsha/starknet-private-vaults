@@ -19,6 +19,7 @@ const NULLIFIER_TAG = shortStringFelt("NULLIFIER_TAG:V1");
 const NOTE_ID_TAG = shortStringFelt("NOTE_ID_TAG:V1");
 const ENC_AMOUNT_TAG = shortStringFelt("ENC_AMOUNT_TAG:V1");
 const NULLIFIER_KEY_TAG = shortStringFelt("PV_NK");
+const HOLDINGS_SALT_TAG = shortStringFelt("VF_HOLDINGS_SALT");
 export const OPEN_NOTE_SALT = 1n;
 const U128 = 1n << 128n;
 const U120 = 1n << 120n;
@@ -170,6 +171,15 @@ export function holdingsCommitment(holdings: { token: bigint; amount: bigint }[]
   for (const h of holdings) data.push(h.token, ...u256(h.amount));
   data.push(salt);
   return poseidon(data);
+}
+
+/**
+ * The salt for one epoch's holdings commitment, derived from the vault's pool key. Nothing has to
+ * be stored to open a commitment later: whoever holds the pool key can always rebuild the salt,
+ * and nobody without it can guess the amounts.
+ */
+export function holdingsSaltFor(poolKey: bigint, vault: bigint, epoch: bigint): bigint {
+  return poseidon([HOLDINGS_SALT_TAG, poolKey, vault, epoch]);
 }
 
 /** Serializes `NavReportInput` in Cairo Serde order: the calldata of `report_nav`. */

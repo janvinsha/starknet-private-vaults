@@ -120,20 +120,21 @@ export class ChainReader {
     info: VaultInfo,
     poolKey: bigint,
     notes: NoteRef[],
+    block?: number,
   ): Promise<{ note: NoteRef; amount: bigint }[]> {
     const pub = derivePublicKey(poolKey);
     if ((await this.publicKey(info.pool, info.vault)) !== pub) throw new Error("not the vault's pool key");
     const ck = channelKey(info.vault, poolKey, info.vault, pub);
     const out = [];
     for (const note of notes) {
-      const [packed] = await this.call(info.pool, "get_note", [noteId(ck, note.token, note.index)]);
+      const [packed] = await this.call(info.pool, "get_note", [noteId(ck, note.token, note.index)], block);
       if (!packed) {
         out.push({ note, amount: 0n });
         continue;
       }
       const [spent] = await this.call(info.pool, "nullifier_exists", [
         nullifier(ck, note.token, note.index, poolKey),
-      ]);
+      ], block);
       out.push({ note, amount: spent === 1n ? 0n : decodeNoteAmount(packed, ck, note.token, note.index) });
     }
     return out;

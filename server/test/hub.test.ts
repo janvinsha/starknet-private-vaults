@@ -6,8 +6,19 @@ import { describe, expect, it } from "vitest";
 import { hashActions, serializeActions, testRouterRoute, tradeActions, guardedCalls } from "../src/actions.js";
 import { approvalHash } from "../src/approval.js";
 import { parseApprove } from "../src/http.js";
-import { autoNavMessage, GuardianHub, navMessage, navTarget, RequestError } from "../src/hub.js";
-import { channelKey, derivePublicKey, noteId, nullifier } from "../src/nav.js";
+import { verifyDisclosure } from "../src/disclosure.js";
+import { autoNavMessage, disclosureMessage, GuardianHub, navMessage, navTarget, RequestError } from "../src/hub.js";
+import {
+  channelKey,
+  derivePublicKey,
+  expectedOutput,
+  holdingsSaltFor,
+  noteId,
+  nullifier,
+  snapshotHash,
+  tokensHash,
+  type TokenSnapshot,
+} from "../src/nav.js";
 import { GuardianSigner, JOINT } from "../src/signer.js";
 import { ChainReader, type VaultInfo } from "../src/vaults.js";
 import { ONE_ETH, ONE_USDC, onchainGuards, serverGuards, vaultState } from "./fixtures.js";
@@ -252,8 +263,8 @@ describe("hosted guardian", () => {
       expect(await h.keepFresh(VAULT)).toEqual({ posted: [], reason: "automatic NAVs are off" });
       await h.enableAutoNav(consent(BigInt(NOW) + DAY));
       expect(calls).toHaveLength(2);
-      const [, epoch, needsSnapshot, key, notes] = calls[0]!;
-      expect([epoch, needsSnapshot, key, notes]).toEqual([2n, true, POOL_KEY, null]);
+      const [, epoch, needsSnapshot, key] = calls[0]!;
+      expect([epoch, needsSnapshot, key]).toEqual([2n, true, POOL_KEY]);
     });
 
     it("waits for the vault's minimum time between snapshots", async () => {
@@ -311,6 +322,105 @@ describe("hosted guardian", () => {
         { token: 0x2n, index: 0 },
         { token: 0x2n, index: 5 },
       ]);
+    });
+  });
+
+  describe("NAV holdings", () => {
+    // Snapshot of epoch 1: 300 of token 1 in the vault itself, nothing of token 2. The pool holds
+    // two notes for the vault: 700 of token 1 and 5 whole token 2.
+    const tokens: TokenSnapshot[] = [
+      { token: 0x1n, scale: 1_000_000n, price: 1_000_000n, vaultBalance: 300n },
+      { token: 0x2n, scale: 10n ** 18n, price: 3_000_000_000n, vaultBalance: 0n },
+    ];
+    const poolNotes = [
+      { note: { token: 0x1n, index: 0 }, amount: 700n },
+      { note: { token: 0x2n, index: 0 }, amount: 5n * 10n ** 18n },
+    ];
+    const snapHash = snapshotHash(1n, 1000n, tokensHash(tokens));
+
+    function navChain() {
+      const base = fakeChain({ snapshot: [1n, BigInt(NOW), 42n, 0n, 0n, tokensHash(tokens), snapHash] });
+      const sent: unknown[] = [];
+      const reporterInputs: { notes: number; salt: bigint }[] = [];
+      const chain = {
+        ...base,
+        vault: base.vault,
+        now: base.now,
+        publicKey: base.publicKey,
+        signedBy: base.signedBy,
+        snapshotTokens: async () => tokens,
+        unspentNotes: async () => poolNotes.map((n) => n.note),
+        noteAmounts: async () => poolNotes,
+        call: async (to: bigint, entrypoint: string, calldata: bigint[] = []) => {
+          if (entrypoint === "compute_nav") {
+            // The reporter adds the notes the guardian passed, as the Cairo program does.
+            const count = Number(calldata[3 + tokens.length * 7]);
+            const salt = calldata.at(-1)!;
+            reporterInputs.push({ notes: count, salt });
+            const passed = poolNotes.slice(0, count).map((n) => ({
+              sender: VAULT,
+              channelKey: 0n,
+              tokenIndex: tokens.findIndex((t) => t.token === n.note.token),
+              index: n.note.index,
+              amount: n.amount,
+            }));
+            const out = expectedOutput(
+              { vault: VAULT, ownerPrivateKey: POOL_KEY, tokens, notes: passed, holdingsSalt: salt },
+              { epoch: 1n, snapshotHash: snapHash },
+            );
+            return [BigInt(out.length), ...out];
+          }
+          return (base as unknown as { call: (t: bigint, e: string) => Promise<bigint[]> }).call(to, entrypoint);
+        },
+      } as unknown as ChainReader;
+      return { chain, sent, reporterInputs };
+    }
+
+    async function navHub() {
+      const { chain, sent, reporterInputs } = navChain();
+      const { hub: h } = await hub(chain);
+      (h as unknown as { send: (c: unknown) => Promise<string> }).send = async (c) => {
+        sent.push(c);
+        return "0x7a";
+      };
+      return { h, sent, reporterInputs };
+    }
+
+    it("counts the vault's notes in the pool and saves a disclosure that opens the commitment", async () => {
+      const { h, sent, reporterInputs } = await navHub();
+      const expires = BigInt(NOW + 300);
+      const res = await h.postNav({
+        vault: VAULT,
+        epoch: 1n,
+        expires,
+        leaderSignature: leaderSign(navMessage(VAULT, 1n), expires),
+        poolKey: POOL_KEY,
+      });
+      // Both pool notes reached the reporter: 300 + 700 of token 1, plus 5 of token 2 at 3,000 each.
+      expect(reporterInputs).toEqual([{ notes: 2, salt: holdingsSaltFor(POOL_KEY, VAULT, 1n) }]);
+      expect(res.nav).toBe(1000n + 15_000_000_000n);
+      expect(sent).toHaveLength(1);
+      expect(res.disclosure.holdings).toEqual([
+        { token: "0x1", amount: "1000" },
+        { token: "0x2", amount: (5n * 10n ** 18n).toString() },
+      ]);
+      expect(verifyDisclosure(res.disclosure, res.holdingsCommitment)).toBe(true);
+
+      // The leader can fetch it again later; nobody else can.
+      const later = await h.disclosure({ vault: VAULT, epoch: 1n, expires, leaderSignature: leaderSign(disclosureMessage(VAULT, 1n), expires) });
+      expect(later).toEqual(res.disclosure);
+      await expect(
+        h.disclosure({ vault: VAULT, epoch: 1n, expires, leaderSignature: leaderSign(navMessage(VAULT, 1n), expires) }),
+      ).rejects.toThrow("not signed by the vault's leader");
+      await expect(
+        h.disclosure({ vault: VAULT, epoch: 2n, expires, leaderSignature: leaderSign(disclosureMessage(VAULT, 2n), expires) }),
+      ).rejects.toThrow("no saved disclosure");
+    });
+
+    it("derives each epoch's salt from the pool key, so it can always be rebuilt", () => {
+      expect(holdingsSaltFor(POOL_KEY, VAULT, 1n)).toBe(holdingsSaltFor(POOL_KEY, VAULT, 1n));
+      expect(holdingsSaltFor(POOL_KEY, VAULT, 1n)).not.toBe(holdingsSaltFor(POOL_KEY, VAULT, 2n));
+      expect(holdingsSaltFor(POOL_KEY, VAULT, 1n)).not.toBe(holdingsSaltFor(POOL_KEY + 1n, VAULT, 1n));
     });
   });
 });

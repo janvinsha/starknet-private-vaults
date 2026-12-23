@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { type Account } from "starknet";
 import { guardedCalls, hashActions, serializeActions, tradeActions, type Call, type ClientAction } from "./actions.js";
@@ -7,12 +6,15 @@ import { GuardEngine } from "./guards.js";
 import {
   channelKey,
   derivePublicKey,
+  holdingsCommitment,
+  holdingsSaltFor,
   poseidon,
   shortStringFelt,
   serializeNavReportInput,
   tokensHash,
   type NavReportInput,
 } from "./nav.js";
+import { makeDisclosure, type HoldingsDisclosure } from "./disclosure.js";
 import { StrategyService, type ServiceState, type TradeProposal } from "./service.js";
 import { GuardianSigner, jointSignature } from "./signer.js";
 import { JsonStore } from "./store.js";
@@ -21,10 +23,16 @@ import { ChainReader, type NoteRef, type VaultInfo } from "./vaults.js";
 
 const NAV_TAG = shortStringFelt("VF_NAV");
 const AUTO_NAV_TAG = shortStringFelt("VF_AUTO_NAV");
+const DISCLOSE_TAG = shortStringFelt("VF_DISCLOSE");
 
 /** Vaults whose leader turned on automatic NAVs: the pool key and how long the consent lasts. */
 export interface AutoNavState {
   vaults: Record<string, { poolKey: bigint; until: bigint }>;
+}
+
+/** DEMO: each posted NAV's holdings disclosure, by vault then epoch, for the leader to fetch later. */
+export interface DisclosureState {
+  vaults: Record<string, Record<string, HoldingsDisclosure>>;
 }
 
 /** Pool actions a leader asks the guardian to co-sign. The guardian builds the actions itself. */
@@ -62,8 +70,14 @@ export interface NavRequest {
   expires: bigint;
   leaderSignature: bigint[];
   poolKey: bigint;
-  notes: NoteRef[];
-  holdingsSalt: bigint;
+}
+
+export interface DisclosureRequest {
+  vault: bigint;
+  /** The proven epoch whose holdings the leader wants to disclose; the leader signs it. */
+  epoch: bigint;
+  expires: bigint;
+  leaderSignature: bigint[];
 }
 
 export interface AutoNavRequest {
@@ -177,7 +191,7 @@ export class GuardianHub {
       throw new RequestError("not the vault's pool key");
 
     return this.serial(() =>
-      this.proveNav(info, req.epoch, target.needsSnapshot, req.poolKey, req.notes, req.holdingsSalt),
+      this.proveNav(info, req.epoch, target.needsSnapshot, req.poolKey),
     );
   }
 
@@ -233,10 +247,7 @@ export class GuardianHub {
         if (snap[0] !== 0n && now < snap[1]! + info.guards.minEpochInterval)
           return { posted, reason: "too soon for a new snapshot" };
       }
-      const salt = BigInt("0x" + randomBytes(31).toString("hex"));
-      const res = await this.serial(() =>
-        this.proveNav(info, target.epoch, target.needsSnapshot, entry.poolKey, null, salt),
-      );
+      const res = await this.serial(() => this.proveNav(info, target.epoch, target.needsSnapshot, entry.poolKey));
       posted.push(res.epoch);
     }
     return { posted, reason: "posted" };
@@ -273,22 +284,38 @@ export class GuardianHub {
     }
   }
 
+  /**
+   * DEMO: the holdings disclosure the guardian saved when it posted this epoch's NAV, for the
+   * vault's leader only. The leader hands it to an auditor, who checks it against the commitment
+   * in the proven NAV. Epochs posted before disclosures were saved have none.
+   */
+  async disclosure(req: DisclosureRequest): Promise<HoldingsDisclosure> {
+    const info = await this.chain.vault(req.vault);
+    const now = BigInt(await this.chain.now());
+    if (req.expires <= now || req.expires > now + this.config.maxApprovalLife)
+      throw new RequestError("approval expiry out of range");
+    await this.assertLeader(info, disclosureMessage(info.vault, req.epoch), req.expires, req.leaderSignature);
+    const saved = (await this.disclosureStore().load()).vaults["0x" + info.vault.toString(16)]?.[req.epoch.toString()];
+    if (!saved) throw new RequestError(`no saved disclosure for epoch ${req.epoch}`, 404);
+    return saved;
+  }
+
+  private disclosureStore() {
+    return new JsonStore<DisclosureState>(join(this.config.dataDir, "disclosures.json"), { vaults: {} });
+  }
+
   private autoNavStore() {
     return new JsonStore<AutoNavState>(join(this.config.dataDir, "auto-nav.json"), { vaults: {} });
   }
 
   /**
-   * Snapshot if needed, compute the NAV with the reporter, and submit it. With `noteList` null the
-   * guardian finds the vault's unspent notes in the pool at the snapshot's block.
+   * Snapshot if needed, compute the NAV with the reporter, and submit it. The guardian always finds
+   * the vault's unspent notes in the pool itself, at the snapshot's block, so the NAV counts what
+   * the vault holds in the pool and no caller can leave a note out. The holdings salt comes from
+   * the pool key, and the disclosure that opens the commitment is saved for the leader.
    */
-  private async proveNav(
-    info: VaultInfo,
-    epoch: bigint,
-    needsSnapshot: boolean,
-    poolKey: bigint,
-    noteList: NoteRef[] | null,
-    holdingsSalt: bigint,
-  ) {
+  private async proveNav(info: VaultInfo, epoch: bigint, needsSnapshot: boolean, poolKey: bigint) {
+    const holdingsSalt = holdingsSaltFor(poolKey, info.vault, epoch);
     const txs: Record<string, string> = {};
     if (needsSnapshot) txs.snapshot = await this.send([call(info.vault, "snapshot", [])]);
     const snap = await this.chain.call(info.vault, "latest_snapshot");
@@ -299,7 +326,7 @@ export class GuardianHub {
 
     const pub = derivePublicKey(poolKey);
     const ck = channelKey(info.vault, poolKey, info.vault, pub);
-    const refs = noteList ?? (await this.chain.unspentNotes(info, poolKey, tokens.map((t) => t.token), block));
+    const refs = await this.chain.unspentNotes(info, poolKey, tokens.map((t) => t.token), block);
     const notes = refs.map((n) => {
       const tokenIndex = tokens.findIndex((t) => t.token === n.token);
       if (tokenIndex < 0) throw new RequestError("note token not tracked");
@@ -325,13 +352,30 @@ export class GuardianHub {
     const output = raw.slice(1);
     if (output.length !== 7 || output[0] !== info.vault || output[1] !== epoch)
       throw new RequestError("reporter returned an unexpected output");
+    // Rebuild the per-token holdings the reporter committed to, and check them against its output
+    // before posting, so the saved disclosure is sure to open the on-chain commitment.
+    const totals = tokens.map((t) => t.vaultBalance);
+    for (const { note, amount } of await this.chain.noteAmounts(info, poolKey, refs, block)) {
+      const i = tokens.findIndex((t) => t.token === note.token);
+      totals[i] = totals[i]! + amount;
+    }
+    const holdings = tokens.map((t, i) => ({ token: t.token, amount: totals[i]! }));
+    if (holdingsCommitment(holdings, holdingsSalt) !== output[5])
+      throw new RequestError("holdings did not match the reporter's commitment");
+    const disclosure = makeDisclosure(info.vault, epoch, holdings, holdingsSalt);
+
     const report = [epoch, output[3]!, output[4]!, output[5]!];
     txs.submitNav = await this.send([call(info.vault, "submit_nav", report)]);
+    const store = this.disclosureStore();
+    const saved = await store.load();
+    (saved.vaults["0x" + info.vault.toString(16)] ||= {})[epoch.toString()] = disclosure;
+    await store.save(saved);
     return {
       epoch,
       nav: output[3]! + (output[4]! << 128n),
       holdingsCommitment: output[5]!,
       transactions: txs,
+      disclosure,
     };
 }
 
@@ -425,6 +469,9 @@ export const navMessage = (vault: bigint, epoch: bigint) => poseidon([NAV_TAG, v
 
 /** What the leader signs to turn on automatic NAVs for a vault. */
 export const autoNavMessage = (vault: bigint) => poseidon([AUTO_NAV_TAG, vault]);
+
+/** What a leader signs to fetch one epoch's saved holdings disclosure. */
+export const disclosureMessage = (vault: bigint, epoch: bigint) => poseidon([DISCLOSE_TAG, vault, epoch]);
 
 export async function navTarget(chain: ChainReader, vault: bigint) {
   const snap = await chain.call(vault, "latest_snapshot");
