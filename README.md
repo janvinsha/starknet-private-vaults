@@ -12,6 +12,28 @@ There are no public vaults. Every vault is private.
 > The contracts are unaudited and not ready for real funds. See
 > [What is real and what is not yet](#what-is-real-and-what-is-not-yet).
 
+## Try it
+
+- **Web app:** _[hosted app link: to be added]_
+- **Demo video:** _[demo video link: to be added]_
+- **Run it yourself:** see [Run the app](#run-the-app). On Sepolia the app uses the demo factory by
+  default; set `NEXT_PUBLIC_GUARDIAN_URL` to the hosted guardian below.
+
+## Built for Starknet's Idea 21
+
+Veilfund answers [Idea 21: private index and copy-trading vaults](https://strk20.starknet.io/rfp/private-index-copy-trading-vaults)
+from Starknet's STRK20 request for proposals.
+
+| Idea 21 asks for                                 | Veilfund                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| A vault that mints shares against pooled capital | `PrivateVault` mints shares at the last proven NAV; `VaultFactory` lets anyone open and lead one       |
+| NAV marked by STARK proof, not a holdings list   | `NavReporter` runs in Starknet's virtual OS; `submit_nav` checks the proof facts (prover: milestone 1) |
+| Confidential composition and rebalance logic     | Holdings are STRK20 notes only the vault's key opens; the guardian moves to the Enclave in milestone 3 |
+| Copy-trading without exposing trades             | Each trade runs from a fresh shadow account in one pool transaction                                    |
+| Private Sub-Accounts and chain abstraction       | Shadow accounts today; Privacy Bridge deposits from other chains in milestone 2                        |
+| Public NAV, performance and risk                 | Proven checkpoints build return, high-water mark and drawdown; the app charts them                     |
+| Composition only through Viewing Keys            | The vault registers a viewing key; each NAV's holdings disclosure opens its commitment for an auditor  |
+
 ## How it works
 
 1. **Create.** A leader calls `VaultFactory.create_vault` from any wallet and becomes the vault's
@@ -96,7 +118,7 @@ Contracts need [Scarb](https://docs.swmansion.com/scarb/) 2.22.0 and
 
 ```sh
 scarb build
-snforge test          # 119 tests
+snforge test          # 139 tests
 scarb fmt --check
 scarb lint --test
 ```
@@ -104,8 +126,8 @@ scarb lint --test
 The guardian service and the app need Node 20.9 or later.
 
 ```sh
-cd server && npm ci && npm test        # 49 tests
-cd web && npm ci && npm test           # 56 tests
+cd server && npm ci && npm test        # 63 tests
+cd web && npm ci && npm test           # 63 tests
 ```
 
 The pool key hash, note and nullifier hashes and holdings commitment are pinned to the same test
@@ -126,21 +148,25 @@ resumable and prints the app's settings at the end. See
 
 ## Live on Sepolia
 
-Deployed on 17 December 2026 with `vault-deploy-v6`. All addresses and transactions are in
-[deployments/sepolia.json](deployments/sepolia.json).
+The current demo was deployed on 18 December 2026 with `vault-deploy-v7`. It uses a test privacy
+pool and a demo NAV verifier, both labelled demo, so the whole flow runs before prover access
+(milestone 1). All addresses and transactions are in [deployments/sepolia.json](deployments/sepolia.json).
 
-| Contract                  | Address                                                              |
+| What                      | Address                                                              |
 | ------------------------- | -------------------------------------------------------------------- |
-| VaultFactory              | `0x5af389f79a531044de172a68b7908f40cd08632e3dd5524282c36aea99a0050`  |
-| TradeGuard                | `0x6a1df118754d005c7f5e705fcb9d4f0527be4c5e999c8f6b8ab3fd203973364`  |
-| NavReporter               | `0x616ac25b77a131c479e8c24d5686b47c79651e47fb65b1faa8d5d34065028eb`  |
-| Demo vault (ETH and STRK) | `0x396cf4bdeea0a0b648674f8de0756758ec78b68d0765d251160d9fc08278eed`  |
+| Demo VaultFactory         | `0x61188a269b105c9a7cf7483f806629f1cad476f41e519feab8313496df990a3`  |
+| Demo vault                | `0x7ed35de21f7c0c57a01a3b0d39eef9a13eeb2af1d02361a8d45a90c02ddc2d8`  |
+| Guardian                  | `0x14ba7e2a24cf141d9d70bd376c2dda8f336b1c353dc03b474a2e60a3dfc450b`  |
+| Hosted guardian service   | https://starknet-private-vaults-production.up.railway.app            |
 | STRK20 pool (StarkWare)   | `0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91` |
 | Shadow-account anonymizer | `0x010a2285310c107c731d997afc147afb7495daff6397c2d242133d9fe8d9b147` |
 
-The demo vault has its leader stake (100 tUSDC) and one deposit (1,000 tUSDC), and its first
-NAV snapshot is taken. The deposits sit in the vault's own balance until the leader and the
-guardian shield them into pool notes. Its proven NAV reads 0 until the first NAV proof lands.
+The demo ran end to end on 18 December with the hosted guardian: two NAVs, a private trade from a
+fresh shadow account, and a self-serve payout of 198.15 tUSDC to the depositor.
+
+The earlier real-pool deployment (17 December, `vault-deploy-v6`: factory
+`0x5af389f79a531044de172a68b7908f40cd08632e3dd5524282c36aea99a0050`) is wired to StarkWare's live
+pool and waits on prover access for its first NAV.
 
 ## Run the app
 
@@ -154,14 +180,15 @@ npm run dev
 | Page             | What it does                                                                    |
 | ---------------- | ------------------------------------------------------------------------------- |
 | `/vaults`        | Explorer: every vault, sorted by proven return, drawdown, size, stake or fees   |
-| `/vaults/[addr]` | Proven stats and NAV history, terms, deposit, withdraw, your statement          |
+| `/vaults/[addr]` | Proven stats and NAV history, check a disclosure, deposit, withdraw, statement  |
 | `/create`        | Open a vault: tokens, guardian, a pool key made in the browser, fees and limits |
-| `/leader`        | Your vaults: lock stake, watch the withdrawal queue                             |
+| `/leader`        | Your vaults: lock stake, register the pool key, post NAVs, download disclosures |
 | `/statements`    | Rebuild any depositor's statement from the proven record                        |
 
-The app shows only what works end to end today. Shielding deposits into the pool, trades, NAV
-proving, guardian payouts and private deposits are in the contracts and the
-guardian service, and come into the app once they work on Sepolia. Until then a withdrawal that
+The app shows only what works end to end today. On the demo factory a leader creates a vault,
+locks stake, registers the vault's pool key and posts NAVs from the browser, and depositors deposit
+and withdraw. Shielding into the pool, trades and unshielding run through the guardian with the
+deploy script (`node deploy.mjs <account> demo`) and come into the app next. A withdrawal that
 isn't paid can always leave through the escape hatch.
 
 ## Run the guardian service
@@ -207,19 +234,25 @@ published code at commit `11664fb`; the guardian service's checks, planning and 
 
 **Not working yet:**
 
-- NAV proofs: the self-hosted prover path is untested.
-- Shielding the vault's deposits into the pool needs Starknet's screening for the vault.
-- Note discovery: the guardian service cannot read the vault's notes until it has indexer access,
-  so it signs no trades yet.
-- Withdrawal payouts: nothing pays a request at the next NAV yet, so the escape hatch is the way out.
-- Private deposits are not in the app yet.
+- NAV proofs: the self-hosted prover path is untested, so the demo factory posts NAVs through a
+  demo verifier.
+- Shielding the vault's deposits into the real pool needs Starknet's screening for the vault.
+- Note discovery on the real pool needs indexer access; on the test pool the guardian finds the
+  vault's notes itself.
+- Shielding, trades and unshielding are not in the app yet; they run from the deploy script.
 - Deposits through the Privacy Bridge from other chains are not wired.
 - Starknet's Enclave is not public, so confidential composition uses the pool and shadow accounts.
 
-## Roadmap
+## Grant plan
 
-1. Proven NAV on Sepolia with the self-hosted prover, and screening for vault deposits.
-2. Note discovery, a real DEX router (AVNU or Ekubo) and live Pragma prices.
-3. A public testnet beta with outside leaders and depositors.
+Three milestones over three months, each checked on Sepolia.
 
-Audit and a capped mainnet launch come after.
+1. **Month 1, proven NAV and a private trade ($9,000):** a real NAV proof accepted by the vault,
+   screening for vault deposits, one private trade on the real pool, and the guardian in production
+   hosting.
+2. **Month 2, real prices, swaps and deposits ($9,000):** an Ekubo or AVNU router, live Pragma
+   prices, note discovery on the real pool, and USDC from EVM chains through the Privacy Bridge.
+3. **Month 3, Enclave and public beta ($7,000):** the guardian moves to the Enclave once released,
+   two or more real traders on testnet, and the auditor and statement flows.
+
+An external audit, a bug bounty and a capped mainnet launch come after.
