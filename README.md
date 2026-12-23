@@ -259,3 +259,9 @@ Three milestones over three months, each checked on Sepolia.
    two or more real traders on testnet, and the auditor and statement flows.
 
 An external audit, a bug bounty and a capped mainnet launch come after.
+
+## License
+
+Veilfund is under the [Business Source License 1.1](LICENSE). You may read, copy, modify and test
+it, but running it in production needs a commercial license from Nexaero Labs. On 23 December 2030
+it becomes available under the Apache License 2.0.
