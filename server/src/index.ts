@@ -41,7 +41,13 @@ async function main() {
     testPricePairs: config.testPricePairs,
     guards: config.guards,
   });
-  const info = { guardian: signer.toJSON(), factory: "0x" + config.factory.toString(16), chainId: config.chainId };
+  const info = {
+    guardian: signer.toJSON(),
+    factory: "0x" + config.factory.toString(16),
+    chainId: config.chainId,
+    // Where approvals and disclosures are kept, so anyone can check they survive a redeploy.
+    storage: config.mongoUri ? "mongodb" : "file",
+  };
   createApi(hub, info).listen(config.port, () => console.log(`listening on ${config.port}`));
   if (process.env.RAILWAY_ENVIRONMENT && !config.mongoUri && !process.env.RAILWAY_VOLUME_MOUNT_PATH && !process.env.DATA_DIR)
     console.warn("no MONGODB_URI or Railway volume: automatic-NAV consents and disclosures are lost on redeploy");
