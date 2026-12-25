@@ -215,9 +215,9 @@ vault's pool key (`node deploy.mjs <account> autonav` does the same from a termi
 then checks every 10 minutes and posts a NAV through the demo verifier once the last one is past
 half the vault's NAV age limit, so deposits never wait on a stale NAV. It finds the vault's unspent
 notes in the test pool itself and keeps the test prices fresh. With the real prover the same
-schedule sends a STARK-proven NAV instead (milestone 1). The guardian keeps consents and
-disclosures in its data folder; on Railway, attach a volume to the service and the guardian uses
-it, so they survive redeploys.
+schedule sends a STARK-proven NAV instead (milestone 1). The guardian keeps consents,
+disclosures and trade history in MongoDB when `MONGODB_URI` is set, so they survive redeploys.
+Without it they go in its data folder, which on Railway needs an attached volume to last.
 
 **What a NAV counts (demo factory).** Every NAV the guardian posts, by the app's Post NAV button or
 automatically, counts the vault's public balances and every unspent note it holds in the test

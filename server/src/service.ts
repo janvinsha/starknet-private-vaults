@@ -9,7 +9,7 @@ import {
 import type { GuardEngine } from "./guards.js";
 import { valueOf } from "./math.js";
 import type { GuardianSigner } from "./signer.js";
-import type { JsonStore } from "./store.js";
+import type { Store } from "./store.js";
 import type { GuardResult, TradeRecord, VaultState } from "./types.js";
 
 export interface ServiceState {
@@ -53,7 +53,7 @@ export class StrategyService {
     private readonly config: ServiceConfig,
     private readonly guards: GuardEngine,
     private readonly signer: GuardianSigner,
-    private readonly store: JsonStore<ServiceState>,
+    private readonly store: Store<ServiceState>,
     private readonly readState: () => Promise<VaultState>,
   ) {}
 

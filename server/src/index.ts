@@ -1,8 +1,10 @@
 import { Account, RpcProvider } from "starknet";
-import { loadConfig, redact } from "./config.js";
+import { MongoClient } from "mongodb";
+import { loadConfig, mongoDbName, redact } from "./config.js";
 import { createApi } from "./http.js";
 import { GuardianHub } from "./hub.js";
 import { GuardianSigner } from "./signer.js";
+import { fileStores, mongoStores, type StoreCollection, type StoreFactory } from "./store.js";
 import { ChainReader } from "./vaults.js";
 
 /** The hosted guardian: one service for every vault the configured factory creates. */
@@ -20,9 +22,19 @@ async function main() {
     address: "0x" + config.guardianAddress.toString(16),
     signer: "0x" + config.guardianPrivateKey.toString(16),
   });
+  let stores: StoreFactory = fileStores(config.dataDir);
+  if (config.mongoUri) {
+    const client = new MongoClient(config.mongoUri);
+    await client.connect();
+    const db = client.db(mongoDbName(config));
+    await db.command({ ping: 1 });
+    stores = mongoStores(db.collection("guardian_state") as unknown as StoreCollection);
+    console.log(`saving guardian state in MongoDB database "${db.databaseName}"`);
+  }
   const hub = new GuardianHub(chain, signer, account, {
     chainId: config.chainId,
     dataDir: config.dataDir,
+    stores,
     maxApprovalLife: config.maxApprovalLife,
     maxAutoNavLife: config.maxAutoNavLife,
     testPragma: config.testPragma,
@@ -31,8 +43,8 @@ async function main() {
   });
   const info = { guardian: signer.toJSON(), factory: "0x" + config.factory.toString(16), chainId: config.chainId };
   createApi(hub, info).listen(config.port, () => console.log(`listening on ${config.port}`));
-  if (process.env.RAILWAY_ENVIRONMENT && !process.env.RAILWAY_VOLUME_MOUNT_PATH && !process.env.DATA_DIR)
-    console.warn("no Railway volume attached: automatic-NAV consents and disclosures are lost on redeploy");
+  if (process.env.RAILWAY_ENVIRONMENT && !config.mongoUri && !process.env.RAILWAY_VOLUME_MOUNT_PATH && !process.env.DATA_DIR)
+    console.warn("no MONGODB_URI or Railway volume: automatic-NAV consents and disclosures are lost on redeploy");
 
   // Automatic NAVs: check every vault whose leader turned them on, now and then on a timer.
   let checking = false;
