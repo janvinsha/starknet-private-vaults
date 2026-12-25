@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { type Account } from "starknet";
 import { guardedCalls, hashActions, serializeActions, tradeActions, type Call, type ClientAction } from "./actions.js";
 import { approvalHash } from "./approval.js";
@@ -17,7 +16,7 @@ import {
 import { makeDisclosure, type HoldingsDisclosure } from "./disclosure.js";
 import { StrategyService, type ServiceState, type TradeProposal } from "./service.js";
 import { GuardianSigner, jointSignature } from "./signer.js";
-import { JsonStore } from "./store.js";
+import { fileStores, type StoreFactory } from "./store.js";
 import type { ServerGuards } from "./types.js";
 import { ChainReader, type NoteRef, type VaultInfo } from "./vaults.js";
 
@@ -91,6 +90,8 @@ export interface AutoNavRequest {
 export interface HubConfig {
   chainId: string;
   dataDir: string;
+  /** Where saved state lives; files in `dataDir` unless MongoDB is configured. */
+  stores?: StoreFactory;
   maxApprovalLife: bigint;
   /** Longest a leader's automatic NAV consent may last. */
   maxAutoNavLife: bigint;
@@ -310,11 +311,15 @@ export class GuardianHub {
   }
 
   private disclosureStore() {
-    return new JsonStore<DisclosureState>(join(this.config.dataDir, "disclosures.json"), { vaults: {} });
+    return this.stores<DisclosureState>("disclosures", { vaults: {} });
+  }
+
+  private get stores(): StoreFactory {
+    return this.config.stores ?? fileStores(this.config.dataDir);
   }
 
   private autoNavStore() {
-    return new JsonStore<AutoNavState>(join(this.config.dataDir, "auto-nav.json"), { vaults: {} });
+    return this.stores<AutoNavState>("auto-nav", { vaults: {} });
   }
 
   /**
@@ -439,10 +444,7 @@ export class GuardianHub {
   }
 
   private service(info: VaultInfo, readState: StrategyService["readState"]) {
-    const store = new JsonStore<ServiceState>(
-      join(this.config.dataDir, `trades-0x${info.vault.toString(16)}.json`),
-      { trades: [] },
-    );
+    const store = this.stores<ServiceState>(`trades-0x${info.vault.toString(16)}`, { trades: [] });
     return new StrategyService(
       {
         vault: info.vault,

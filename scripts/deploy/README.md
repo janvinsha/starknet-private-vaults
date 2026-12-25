@@ -28,8 +28,9 @@ NAVs, and gives it the vault's pool key. The guardian checks every 10 minutes an
 the last one is past half the vault's NAV age limit, finding the vault's notes in the test pool
 itself. It also keeps the test prices from going stale. `VAULT` and `POOL_KEY` pick another vault
 you lead. The Lead page has the same thing as a button, for 30 days up to a year. The guardian
-keeps the consent in its data folder: attach a Railway volume to the service so it survives
-redeploys (the guardian finds the volume itself).
+keeps the consent in MongoDB when the service has `MONGODB_URI` set (`MONGODB_DB` picks the
+database, else the one in the URI, else `veilfund`), so it survives redeploys. Without it the
+consent sits in the data folder, which needs an attached Railway volume to last.
 
 `demo` creates a vault on the demo factory with you as leader, stakes, deposits from a second
 wallet, shields into the test pool, posts a NAV, trades through a fresh shadow account,

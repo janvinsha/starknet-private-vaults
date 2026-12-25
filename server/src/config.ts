@@ -12,6 +12,10 @@ export interface Config {
   factory: bigint;
   port: number;
   dataDir: string;
+  /** MongoDB connection string; when set, saved state lives there instead of in `dataDir`. */
+  mongoUri?: string;
+  /** Database name; the one in the connection string, else "veilfund". */
+  mongoDb?: string;
   guardianAddress: bigint;
   guardianPrivateKey: bigint;
   maxApprovalLife: bigint;
@@ -25,7 +29,7 @@ export interface Config {
   guards: ServerGuards;
 }
 
-const SECRET_KEYS = new Set(["guardianPrivateKey"]);
+const SECRET_KEYS = new Set(["guardianPrivateKey", "mongoUri"]);
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const need = (name: string) => {
@@ -40,6 +44,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number(env.PORT ?? 8787),
     // On Railway, a volume attached to the service keeps the consents and disclosures through redeploys.
     dataDir: env.DATA_DIR ?? env.RAILWAY_VOLUME_MOUNT_PATH ?? "data",
+    // With MONGODB_URI set, consents, disclosures and trade history live in MongoDB and survive redeploys.
+    mongoUri: env.MONGODB_URI?.trim() || undefined,
+    mongoDb: env.MONGODB_DB?.trim() || undefined,
     guardianAddress: BigInt(need("GUARDIAN_ADDRESS")),
     guardianPrivateKey: BigInt(need("GUARDIAN_PRIVATE_KEY")),
     maxApprovalLife: BigInt(env.MAX_APPROVAL_LIFE_SECONDS ?? 600),
@@ -64,7 +71,7 @@ export function redact(config: Config): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(config).map(([k, v]) => [
       k,
-      SECRET_KEYS.has(k)
+      SECRET_KEYS.has(k) && v !== undefined
         ? "[redacted]"
         : typeof v === "bigint"
           ? "0x" + v.toString(16)
@@ -73,4 +80,11 @@ export function redact(config: Config): Record<string, unknown> {
             : v,
     ]),
   );
+}
+
+/** The database to use: MONGODB_DB, else the one named in the connection string, else "veilfund". */
+export function mongoDbName(config: Pick<Config, "mongoUri" | "mongoDb">): string {
+  if (config.mongoDb) return config.mongoDb;
+  const path = config.mongoUri?.match(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^/?]+)/)?.[1];
+  return path ? decodeURIComponent(path) : "veilfund";
 }

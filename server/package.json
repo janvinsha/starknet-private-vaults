@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "mongodb": "^6.22.0",
     "starknet": "^11.14.2"
   },
   "devDependencies": {
